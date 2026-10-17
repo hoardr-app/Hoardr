@@ -21,7 +21,16 @@ Scope: the mobile app only (`C:\Users\ritti\AndroidStudioProjects\HoardrApp`). T
 
 **`cd android && ./gradlew assembleDebug` verified working** (produces `android/app/build/outputs/apk/debug/app-debug.apk`) after fixing the Windows long-path issue described in §1.1 — read that note before touching native build config again. Verified for the `x86_64` ABI only (`-PreactNativeArchitectures=x86_64`, matching a typical emulator) to keep build time reasonable; the other ABIs (`armeabi-v7a`, `arm64-v8a`, `x86`) should build the same way but haven't been individually re-verified since the path fix.
 
+**✅ Milestone 1 (Foundations) is fully verified end-to-end on Android**: `npm run mock-server` + `npm run android`, app installs, launches, logs in with the seeded demo account, and shows the real seeded items in the Collection tab, all against the mock server. One more fix was needed to get there:
+- **Metro bundling error**: `"export namespace" should be first transformed by @babel/plugin-transform-export-namespace-from`, shown as a 500 from Metro's bundle endpoint (port 8081 — easy to mistake for the mock server on port 4000, which is a separate thing entirely; see the glossary note below if that distinction is ever unclear again). Fixed by adding `@babel/plugin-transform-export-namespace-from` (the `^7.x` version, matching this project's `@babel/core@7`, not the `^8.x` latest) to `babel.config.js`. **After any babel.config.js change, Metro must be restarted with `npm start -- --reset-cache`** — it caches transformed modules and won't pick up config changes otherwise.
+- iOS has still not been built/run anywhere (no Mac available) — Android is the only platform verified so far.
+
 Not done yet: everything in §2 (feature build order) beyond the Collection list view, the shelf/display-case customization UI, and Storybook/visual catalog for the design system.
+
+### Glossary — the three dev-time processes (easy to mix up)
+- **Gradle** (`./gradlew assembleDebug` / `npm run android`'s build step): compiles native Kotlin/Java/C++ into the installed `.apk`. Only needs re-running when native code/dependencies change.
+- **Metro** (port 8081, started by `npm start` or automatically by `npm run android`): React Native's JS bundler/dev server. Serves the actual app JS to the installed APK and powers Fast Refresh. Needs `--reset-cache` after babel/metro config changes.
+- **mock-server** (port 4000, `npm run mock-server`): our disposable stand-in backend — see §1.5a. Unrelated to the above two; only relevant to API calls the app makes.
 
 ---
 
@@ -185,6 +194,7 @@ Foundations (§1) are done — items 1–5 below (the original plan) are complet
 3. ~~Stand up `ThemeProvider` + 3–4 base primitives (§1.4) so there's something to build screens with.~~ Done (`Text`, `Button`, `Card`, `TextField`).
 4. ~~Stand up the API client wrapper + a mock backend (§1.5/§1.5a) so feature work doesn't block on backend availability.~~ Done — standalone `mock-server/`, not MSW (see §1.5a for why and the retirement checklist — **do not forget to retire it once the real backend exists**).
 5. ~~Build the navigation shell (§1.7) and ship Milestone 1.~~ Done.
+5a. ~~Verify the app actually runs end-to-end on a device/emulator.~~ Done — confirmed working on Android (login → Collection tab shows seeded mock-server data). See the Metro babel-plugin fix noted in §0 if this regresses after touching `babel.config.js`.
 6. **Next**: finish the rest of Phase A (item detail screen, add/edit item form, barcode scan flow wired to `/catalog/scan`, photo capture/upload) — extend `mock-server/openapi.yaml` + `server.js` with any endpoints those screens need *before* building them, same contract-first discipline used so far.
 7. Create a real Firebase project and drop in `google-services.json`/`GoogleService-Info.plist` (gitignored, see §1.1) before wiring push notifications in Phase B.
 8. Add the GitHub Actions CI workflow from §4 (`tsc`, `eslint`, `jest` on every PR) — not yet created.

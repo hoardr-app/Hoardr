@@ -14,6 +14,9 @@ module.exports = {
       },
     ],
     'transform-inline-environment-variables',
+    // Needed because some dependency ships `export * as X from '...'` syntax
+    // that Metro's default transform set doesn't handle on its own.
+    '@babel/plugin-transform-export-namespace-from',
     // react-native-reanimated/plugin MUST be listed last.
     'react-native-reanimated/plugin',
   ],
