@@ -77,6 +77,19 @@ android {
     buildToolsVersion rootProject.ext.buildToolsVersion
     compileSdk rootProject.ext.compileSdkVersion
 
+    // Windows only: the bundled ninja.exe doesn't honor the OS long-path policy,
+    // and CMake mirrors each source file's full absolute path under the object
+    // dir, which overflows 260 chars from inside this project's normal (long)
+    // path. Relocating just the native-build intermediates to a short path
+    // keeps that mirrored path short enough to fit. See docs/FRONTEND_PLAN.md §1.1.
+    if (org.gradle.internal.os.OperatingSystem.current().isWindows()) {
+        externalNativeBuild {
+            cmake {
+                buildStagingDirectory "C:/rnb/${rootProject.name}"
+            }
+        }
+    }
+
     namespace "com.hoardrapp"
     defaultConfig {
         applicationId "com.hoardrapp"

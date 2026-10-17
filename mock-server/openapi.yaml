@@ -1,0 +1,322 @@
+openapi: 3.0.3
+info:
+  title: Hoardr API (mock contract)
+  version: 0.1.0
+  description: >
+    This is the CONTRACT the mock server implements and the real FastAPI backend
+    will eventually implement too. Keep this file as the single source of truth
+    for request/response shapes while the mock server stands in for the backend.
+    The RN app's TypeScript types are generated from this file
+    (see package.json -> "api:codegen"). When the real backend exists, point
+    codegen at its live /openapi.json instead of this file — the generated
+    types/hooks in the app should not need to change if the contract matches.
+servers:
+  - url: /api/v1
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            details: { type: object, additionalProperties: true, nullable: true }
+
+    User:
+      type: object
+      required: [id, email, displayName]
+      properties:
+        id: { type: string }
+        email: { type: string, format: email }
+        displayName: { type: string }
+        avatarUrl: { type: string, nullable: true }
+        trustScore: { type: number, nullable: true }
+        createdAt: { type: string, format: date-time }
+
+    AuthTokens:
+      type: object
+      required: [accessToken, refreshToken, user]
+      properties:
+        accessToken: { type: string }
+        refreshToken: { type: string }
+        user: { $ref: '#/components/schemas/User' }
+
+    SignupRequest:
+      type: object
+      required: [email, password, displayName]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string, minLength: 8 }
+        displayName: { type: string }
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string }
+
+    RefreshRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken: { type: string }
+
+    Collection:
+      type: object
+      required: [id, userId, name]
+      properties:
+        id: { type: string }
+        userId: { type: string }
+        name: { type: string }
+        itemCount: { type: integer }
+
+    ConditionGrade:
+      type: string
+      enum: [sealed, mint, near_mint, good, played, loose, signed]
+
+    Item:
+      type: object
+      required: [id, collectionId, title, conditionGrade, isOpenToTrade, createdAt]
+      properties:
+        id: { type: string }
+        collectionId: { type: string }
+        catalogItemId: { type: string, nullable: true }
+        title: { type: string }
+        notes: { type: string, nullable: true }
+        conditionGrade: { $ref: '#/components/schemas/ConditionGrade' }
+        estimatedValue: { type: number, nullable: true }
+        isOpenToTrade: { type: boolean }
+        photoUrls:
+          type: array
+          items: { type: string }
+        createdAt: { type: string, format: date-time }
+
+    CreateItemRequest:
+      type: object
+      required: [title, conditionGrade]
+      properties:
+        catalogItemId: { type: string, nullable: true }
+        title: { type: string }
+        notes: { type: string, nullable: true }
+        conditionGrade: { $ref: '#/components/schemas/ConditionGrade' }
+        estimatedValue: { type: number, nullable: true }
+        isOpenToTrade: { type: boolean, default: false }
+
+    CatalogItem:
+      type: object
+      required: [id, source, name]
+      properties:
+        id: { type: string }
+        source: { type: string, enum: [igdb, bricklink, tcg, upc, manual] }
+        name: { type: string }
+        imageUrl: { type: string, nullable: true }
+        metadata: { type: object, additionalProperties: true }
+
+    ScanRequest:
+      type: object
+      required: [barcode]
+      properties:
+        barcode: { type: string }
+
+paths:
+  /auth/signup:
+    post:
+      operationId: signup
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SignupRequest' }
+      responses:
+        '201':
+          description: Account created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthTokens' }
+        '409':
+          description: Email already registered
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /auth/login:
+    post:
+      operationId: login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200':
+          description: Logged in
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthTokens' }
+        '401':
+          description: Invalid credentials
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /auth/refresh:
+    post:
+      operationId: refreshToken
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefreshRequest' }
+      responses:
+        '200':
+          description: New token pair
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthTokens' }
+        '401':
+          description: Invalid or expired refresh token
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /collections:
+    get:
+      operationId: listMyCollections
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: The current user's collections
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Collection' }
+
+  /collections/{collectionId}/items:
+    get:
+      operationId: listItems
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: collectionId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Items in the collection
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Item' }
+    post:
+      operationId: createItem
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: collectionId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateItemRequest' }
+      responses:
+        '201':
+          description: Item created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Item' }
+
+  /items/{itemId}:
+    get:
+      operationId: getItem
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: itemId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Item detail
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Item' }
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    patch:
+      operationId: updateItem
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: itemId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateItemRequest' }
+      responses:
+        '200':
+          description: Updated item
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Item' }
+    delete:
+      operationId: deleteItem
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: itemId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '204':
+          description: Deleted
+
+  /catalog/scan:
+    post:
+      operationId: scanBarcode
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ScanRequest' }
+      responses:
+        '200':
+          description: Best-match catalog item for the scanned barcode
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogItem' }
+        '404':
+          description: No catalog match for this barcode
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }

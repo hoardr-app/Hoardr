@@ -1,0 +1,24 @@
+import { Platform } from 'react-native';
+
+// `transform-inline-environment-variables` rewrites `process.env.X` at build
+// time; there's no real `process` global at runtime, so no @types/node needed.
+declare const process: { env: Record<string, string | undefined> };
+
+// Points at the mock server by default (see mock-server/README.md). Swap this
+// for the real backend's URL once it exists — nothing else in the app should
+// need to change, since the mock server implements the same contract
+// (mock-server/openapi.yaml). See docs/FRONTEND_PLAN.md §1.5.
+
+const MOCK_SERVER_PORT = 4000;
+
+function defaultApiBaseUrl(): string {
+  if (Platform.OS === 'android') {
+    // 10.0.2.2 is the Android emulator's alias for the host machine's localhost.
+    return `http://10.0.2.2:${MOCK_SERVER_PORT}/api/v1`;
+  }
+  return `http://localhost:${MOCK_SERVER_PORT}/api/v1`;
+}
+
+export const env = {
+  apiBaseUrl: process.env.API_BASE_URL || defaultApiBaseUrl(),
+};

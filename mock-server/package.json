@@ -1,0 +1,23 @@
+{
+  "name": "hoardr-mock-server",
+  "version": "1.0.0",
+  "description": "Stand-in REST backend for Hoardr mobile development. Implements the same contract (see openapi.yaml) that the real Python/FastAPI backend will expose. Disposable: delete this whole folder once the real backend is live, and just repoint EXPO_PUBLIC_API_URL / API_BASE_URL in the app.",
+  "main": "src/server.js",
+  "scripts": {
+    "dev": "nodemon src/server.js",
+    "start": "node src/server.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "cors": "^2.8.6",
+    "express": "^5.3.0",
+    "morgan": "^1.12.1",
+    "nanoid": "^3.3.20"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.14"
+  }
+}

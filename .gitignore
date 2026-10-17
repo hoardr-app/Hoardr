@@ -66,6 +66,15 @@ yarn-error.log
 # testing
 /coverage
 
+# Firebase config — contains per-environment project credentials, never commit.
+# Obtain from the Firebase console and place locally; see docs/FRONTEND_PLAN.md §1.1.
+android/app/google-services.json
+ios/HoardrApp/GoogleService-Info.plist
+
+# env overrides
+.env
+.env.local
+
 # Yarn
 .yarn/*
 !.yarn/patches
