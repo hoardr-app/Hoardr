@@ -21,4 +21,12 @@ function defaultApiBaseUrl(): string {
 
 export const env = {
   apiBaseUrl: process.env.API_BASE_URL || defaultApiBaseUrl(),
+  // OAuth client IDs from the Google Cloud console (public identifiers, not
+  // secrets). The *web* client ID is what makes Google issue an idToken the
+  // backend can verify — the real backend must check the token's audience
+  // against this same ID. The iOS one is only needed on iOS. Unset = the
+  // Google button explains that sign-in isn't configured for this build.
+  googleWebClientId:
+    process.env.GOOGLE_WEB_CLIENT_ID || '214288095677-u31f4mm1e9msdlmtbll8iho154mepihs.apps.googleusercontent.com',
+  googleIosClientId: process.env.GOOGLE_IOS_CLIENT_ID || null,
 };

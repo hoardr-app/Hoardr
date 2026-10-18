@@ -19,3 +19,22 @@ buildscript {
 }
 
 apply plugin: "com.facebook.react.rootproject"
+
+// Windows only: native library modules (Nitro/Fabric C++ code) build their
+// CMake intermediates inside node_modules, and CMake mirrors each source's
+// full absolute path under the object dir. For long package names (e.g.
+// react-native-vision-camera-barcode-scanner) that alone exceeds 260 chars,
+// so the app-level staging-dir relocation (app/build.gradle) can't help.
+// The ninja 1.10 bundled with the SDK's CMake 3.22.1 ignores the OS
+// long-path policy; the ninja 1.12 bundled with CMake 4.1.2 honours it
+// (requires LongPathsEnabled=1). Install it via SDK Manager -> SDK Tools ->
+// CMake 4.1.2 if missing. See docs/FRONTEND_PLAN.md §1.1.
+if (org.gradle.internal.os.OperatingSystem.current().isWindows()) {
+    // Libraries only: :app is already evaluated by the time this runs (the RN
+    // root plugin forces it), and it keeps its own staging-dir workaround.
+    subprojects { project ->
+        project.plugins.withId("com.android.library") {
+            project.android.externalNativeBuild.cmake.version = "4.1.2"
+        }
+    }
+}

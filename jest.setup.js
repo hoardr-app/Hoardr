@@ -3,3 +3,57 @@ require('react-native-gesture-handler/jestSetup');
 
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest'));
+
+// Native-only libraries (camera, provider sign-in, image processing). Tests
+// exercise our screens' logic, not these SDKs, so stub them at the boundary.
+// Individual tests can override any of these with jest.mocked(...).
+
+jest.mock('react-native-vision-camera', () => ({
+  Camera: () => null,
+  useCameraDevice: () => undefined,
+  usePhotoOutput: () => ({ capturePhotoToFile: jest.fn() }),
+  useCameraPermission: () => ({
+    status: 'not-determined',
+    hasPermission: false,
+    canRequestPermission: true,
+    requestPermission: jest.fn(async () => false),
+  }),
+}));
+
+jest.mock('react-native-vision-camera-barcode-scanner', () => ({
+  useBarcodeScannerOutput: () => ({}),
+}));
+
+jest.mock('@bam.tech/react-native-image-resizer', () => ({
+  __esModule: true,
+  default: { createResizedImage: jest.fn(async uri => ({ uri, path: uri, name: 'resized.jpg', size: 1, width: 1, height: 1 })) },
+}));
+
+jest.mock('@react-native-google-signin/google-signin', () => ({
+  GoogleSignin: {
+    configure: jest.fn(),
+    hasPlayServices: jest.fn(async () => true),
+    signIn: jest.fn(),
+    signOut: jest.fn(async () => null),
+  },
+  statusCodes: { SIGN_IN_CANCELLED: 'SIGN_IN_CANCELLED', IN_PROGRESS: 'IN_PROGRESS', PLAY_SERVICES_NOT_AVAILABLE: 'PLAY_SERVICES_NOT_AVAILABLE' },
+  isErrorWithCode: error => error != null && typeof error === 'object' && 'code' in error,
+  isSuccessResponse: response => response?.type === 'success',
+}));
+
+jest.mock('@invertase/react-native-apple-authentication', () => ({
+  appleAuth: {
+    isSupported: false,
+    performRequest: jest.fn(),
+    Operation: { LOGIN: 1 },
+    Scope: { EMAIL: 0, FULL_NAME: 1 },
+    Error: { CANCELED: '1001' },
+  },
+}));
+
+// openapi-fetch captures globalThis.fetch when the API client module loads, so
+// install the mock before anything imports it. Tests program it per-route via
+// mockApi() in src/shared/testing/mockApi.ts; unprogrammed calls fail loudly.
+global.fetch = jest.fn(async request => {
+  throw new Error(`Unmocked fetch: ${request?.method ?? 'GET'} ${request?.url ?? request}`);
+});

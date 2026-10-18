@@ -14,7 +14,13 @@ npm run dev     # nodemon, restarts on file changes
 
 Serves on `http://localhost:4000`. Health check: `GET /health`.
 
-Demo account seeded on boot: `demo@hoardr.app` / `password123`.
+Demo account seeded on boot: `demo@hoardr.app` / `password123`, with three collections ("LEGO Star Wars", "Nintendo Switch Games", and "Pokémon Cards" — the last has "Pokémon" and "Rarity" tag categories and tagged cards, for trying grouping/sorting). Newly signed-up users start with no collections.
+
+Demo barcodes the catalog knows (also printed on startup): `0045496590741` (Zelda TotK), `5702017415498` (LEGO X-Wing), `0820650850813` (Pokémon ETB), `0045557340018` (Funko Vader). Any other code returns 404 → the app offers manual entry. You can type these into the scanner screen's manual field on an emulator.
+
+Google/Apple sign-in (`POST /auth/oauth/{provider}`): the mock does **not** verify identity tokens — it just reads the JWT claims (if any) to map the same account to the same mock user. The real backend must verify them against Google's/Apple's JWKS.
+
+Photos: `/mock-s3/*` (outside `/api/v1`) stands in for S3/R2 + CDN. `POST /items/{id}/photos/upload-url` hands out a pre-signed-style URL there; the app PUTs the JPEG straight to it, then attaches the key. Uploaded photos are held in memory and go `pending` → `approved` after ~3s to simulate the async moderation worker.
 
 From the React Native app:
 - iOS Simulator: `http://localhost:4000`

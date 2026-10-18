@@ -6,6 +6,7 @@ import { z } from 'zod';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Button, Text, TextField } from '@shared/components';
 import { useTheme } from '@shared/theme/ThemeProvider';
+import { SocialSignInButtons } from '../components/SocialSignInButtons';
 import { useLogin } from '../api';
 import { apiErrorMessage } from '@shared/api/errors';
 import type { AuthStackParamList } from '@app/navigation/AuthNavigator';
@@ -71,6 +72,8 @@ export function LoginScreen({ navigation }: Props) {
       {login.isError ? <Text color="danger">{apiErrorMessage(login.error)}</Text> : null}
 
       <Button label="Log in" onPress={() => onSubmit()} loading={login.isPending} />
+
+      <SocialSignInButtons />
 
       <View style={{ alignItems: 'center' }}>
         <Button label="Create an account" variant="secondary" onPress={() => navigation.navigate('Signup')} />

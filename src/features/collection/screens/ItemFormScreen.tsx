@@ -1,0 +1,325 @@
+import React, { useLayoutEffect, useState } from 'react';
+import { ScrollView, Switch, View } from 'react-native';
+import { Controller, useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { Button, Card, Chip, ErrorState, Skeleton, Text, TextField } from '@shared/components';
+import { useTheme } from '@shared/theme/ThemeProvider';
+import { apiErrorMessage } from '@shared/api/errors';
+import type { RootStackParamList } from '@app/navigation/RootNavigator';
+import { useCollection, useCollections, useCreateItem, useItem, useUpdateItem, type Item } from '../api';
+import { CONDITION_GRADES } from '../conditionGrades';
+import {
+  formValuesFromItem,
+  formValuesFromPrefill,
+  itemFormSchema,
+  requestFromFormValues,
+  type ItemFormValues,
+} from '../itemFormSchema';
+import type { ItemPrefill } from '../types';
+import { TagsField } from '../components/TagsField';
+
+type Props = NativeStackScreenProps<RootStackParamList, 'ItemForm'>;
+
+export function ItemFormScreen({ navigation, route }: Props) {
+  const params = route.params;
+  const isEdit = 'itemId' in params;
+
+  useLayoutEffect(() => {
+    navigation.setOptions({ title: isEdit ? 'Edit item' : 'Add item' });
+  }, [navigation, isEdit]);
+
+  // Pushed on top, so the half-filled form is still here on the way back.
+  const onManageTags = (collectionId: string) => navigation.navigate('TagCategories', { collectionId });
+
+  return 'itemId' in params ? (
+    <EditItem itemId={params.itemId} onDone={() => navigation.goBack()} onManageTags={onManageTags} />
+  ) : (
+    <CreateItem
+      collectionId={params.collectionId}
+      prefill={params.prefill}
+      onCreated={item => navigation.replace('ItemDetail', { itemId: item.id })}
+      onManageTags={onManageTags}
+    />
+  );
+}
+
+function CreateItem({
+  collectionId,
+  prefill,
+  onCreated,
+  onManageTags,
+}: {
+  collectionId: string;
+  prefill?: ItemPrefill;
+  onCreated: (item: Item) => void;
+  onManageTags: (collectionId: string) => void;
+}) {
+  const theme = useTheme();
+  const collection = useCollection(collectionId);
+  const createItem = useCreateItem(collectionId);
+
+  return (
+    <ItemForm
+      defaultValues={formValuesFromPrefill(prefill)}
+      prefill={prefill}
+      header={
+        collection.data ? (
+          <Text color="secondary">
+            Adding to <Text style={{ fontWeight: theme.typography.weights.bold }}>{collection.data.name}</Text>
+          </Text>
+        ) : null
+      }
+      tagsCollectionId={collectionId}
+      onManageTags={onManageTags}
+      submitLabel="Add to collection"
+      submitting={createItem.isPending}
+      submitError={createItem.isError ? apiErrorMessage(createItem.error) : null}
+      onSubmit={values =>
+        createItem.mutate(
+          { ...requestFromFormValues(values), catalogItemId: prefill?.catalogItemId ?? null },
+          { onSuccess: onCreated },
+        )
+      }
+    />
+  );
+}
+
+function EditItem({
+  itemId,
+  onDone,
+  onManageTags,
+}: {
+  itemId: string;
+  onDone: () => void;
+  onManageTags: (collectionId: string) => void;
+}) {
+  const theme = useTheme();
+  const item = useItem(itemId);
+  const collections = useCollections();
+  const updateItem = useUpdateItem(itemId);
+  // null = unchanged; only sent when the user actually picks another collection.
+  const [targetCollectionId, setTargetCollectionId] = useState<string | null>(null);
+
+  if (item.isError) {
+    return <ErrorState message={apiErrorMessage(item.error)} onRetry={() => void item.refetch()} />;
+  }
+  // Wait for the real item (not the list placeholder) so the form isn't
+  // initialised from data that's about to change underneath it.
+  if (!item.data || item.isPlaceholderData) {
+    return (
+      <View style={{ padding: theme.spacing.lg, gap: theme.spacing.lg }} accessibilityLabel="Loading item">
+        <Skeleton height={44} />
+        <Skeleton height={36} width="80%" />
+        <Skeleton height={44} />
+      </View>
+    );
+  }
+
+  const currentCollectionId = targetCollectionId ?? item.data.collectionId;
+  const moved = currentCollectionId !== item.data.collectionId;
+  const otherCollections = collections.data ?? [];
+
+  return (
+    <ItemForm
+      defaultValues={formValuesFromItem(item.data)}
+      header={
+        otherCollections.length > 1 ? (
+          <View style={{ gap: theme.spacing.xs }}>
+            <Text variant="caption" color="secondary">
+              Collection
+            </Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.sm }} accessibilityRole="radiogroup" accessibilityLabel="Collection">
+              {otherCollections.map(c => (
+                <Chip key={c.id} label={c.name} selected={c.id === currentCollectionId} onPress={() => setTargetCollectionId(c.id)} />
+              ))}
+            </View>
+            {moved && (item.data.tags?.length ?? 0) > 0 ? (
+              <Text variant="caption" color="secondary">
+                Tags belong to a collection, so this item's tags will be removed when it moves.
+              </Text>
+            ) : null}
+          </View>
+        ) : null
+      }
+      // Tag categories are per collection: no tag editing mid-move.
+      tagsCollectionId={moved ? null : item.data.collectionId}
+      onManageTags={onManageTags}
+      submitLabel="Save changes"
+      submitting={updateItem.isPending}
+      submitError={updateItem.isError ? apiErrorMessage(updateItem.error) : null}
+      onSubmit={values =>
+        updateItem.mutate(
+          moved
+            ? { ...requestFromFormValues(values), collectionId: currentCollectionId, tags: [] }
+            : requestFromFormValues(values),
+          { onSuccess: onDone },
+        )
+      }
+    />
+  );
+}
+
+type ItemFormProps = {
+  defaultValues: Partial<ItemFormValues>;
+  prefill?: ItemPrefill;
+  /** Rendered above the fields, e.g. the target collection. */
+  header?: React.ReactNode;
+  /** Collection whose tag categories to offer; null hides the tags section. */
+  tagsCollectionId: string | null;
+  onManageTags: (collectionId: string) => void;
+  submitLabel: string;
+  submitting: boolean;
+  submitDisabled?: boolean;
+  submitError: string | null;
+  onSubmit: (values: ItemFormValues) => void;
+};
+
+function ItemForm({ defaultValues, prefill, header, tagsCollectionId, onManageTags, submitLabel, submitting, submitDisabled, submitError, onSubmit }: ItemFormProps) {
+  const theme = useTheme();
+  const {
+    control,
+    handleSubmit,
+    formState: { errors },
+  } = useForm<ItemFormValues>({ resolver: zodResolver(itemFormSchema), defaultValues });
+
+  return (
+    <ScrollView
+      keyboardShouldPersistTaps="handled"
+      automaticallyAdjustKeyboardInsets
+      contentContainerStyle={{ padding: theme.spacing.lg, gap: theme.spacing.lg }}>
+      {header}
+      {prefill?.barcode ? <ScanResultBanner prefill={prefill} /> : null}
+
+      <Controller
+        control={control}
+        name="title"
+        render={({ field }) => (
+          <TextField
+            label="Name"
+            placeholder="e.g. Pokémon Base Set Charizard"
+            value={field.value}
+            onChangeText={field.onChange}
+            onBlur={field.onBlur}
+            error={errors.title?.message}
+          />
+        )}
+      />
+
+      <Controller
+        control={control}
+        name="conditionGrade"
+        render={({ field }) => (
+          <View style={{ gap: theme.spacing.xs }}>
+            <Text variant="caption" color="secondary">
+              Condition
+            </Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.sm }} accessibilityRole="radiogroup" accessibilityLabel="Condition">
+              {CONDITION_GRADES.map(grade => (
+                <Chip
+                  key={grade.value}
+                  label={grade.label}
+                  selected={field.value === grade.value}
+                  onPress={() => field.onChange(grade.value)}
+                />
+              ))}
+            </View>
+            {errors.conditionGrade ? (
+              <Text variant="caption" color="danger">
+                {errors.conditionGrade.message}
+              </Text>
+            ) : null}
+          </View>
+        )}
+      />
+
+      {tagsCollectionId ? (
+        <Controller
+          control={control}
+          name="tags"
+          render={({ field }) => (
+            <TagsField
+              collectionId={tagsCollectionId}
+              value={field.value ?? []}
+              onChange={field.onChange}
+              onManageTags={() => onManageTags(tagsCollectionId)}
+            />
+          )}
+        />
+      ) : null}
+
+      <Controller
+        control={control}
+        name="estimatedValue"
+        render={({ field }) => (
+          <TextField
+            label="Estimated value (USD, optional)"
+            placeholder="0.00"
+            keyboardType="decimal-pad"
+            value={field.value}
+            onChangeText={text => field.onChange(text.replace(',', '.'))}
+            onBlur={field.onBlur}
+            error={errors.estimatedValue?.message}
+          />
+        )}
+      />
+
+      <Controller
+        control={control}
+        name="notes"
+        render={({ field }) => (
+          <TextField
+            label="Notes (optional)"
+            placeholder="Edition, flaws, where you found it…"
+            multiline
+            textAlignVertical="top"
+            style={{ minHeight: 96 }}
+            value={field.value}
+            onChangeText={field.onChange}
+            onBlur={field.onBlur}
+            error={errors.notes?.message}
+          />
+        )}
+      />
+
+      <Controller
+        control={control}
+        name="isOpenToTrade"
+        render={({ field }) => (
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing.md }}>
+            <View style={{ flex: 1, gap: theme.spacing.xxs }}>
+              <Text>Open to trade</Text>
+              <Text variant="caption" color="secondary">
+                Other collectors can see this item and propose trades for it.
+              </Text>
+            </View>
+            <Switch
+              accessibilityLabel="Open to trade"
+              value={field.value}
+              onValueChange={field.onChange}
+              trackColor={{ true: theme.colors.brand, false: theme.colors.border }}
+            />
+          </View>
+        )}
+      />
+
+      {submitError ? <Text color="danger">{submitError}</Text> : null}
+      <Button label={submitLabel} loading={submitting} disabled={submitDisabled} onPress={() => void handleSubmit(onSubmit)()} />
+    </ScrollView>
+  );
+}
+
+function ScanResultBanner({ prefill }: { prefill: ItemPrefill }) {
+  const theme = useTheme();
+  const matched = !!prefill.catalogItemId;
+  return (
+    <Card style={{ gap: theme.spacing.xxs, borderColor: matched ? theme.colors.success : theme.colors.warning }}>
+      <Text style={{ fontWeight: theme.typography.weights.bold }}>{matched ? 'Found in the catalog' : 'No catalog match'}</Text>
+      <Text variant="caption" color="secondary">
+        {matched
+          ? `Barcode ${prefill.barcode} — we've filled in what we know. Pick a condition to finish.`
+          : `We don't know barcode ${prefill.barcode} yet. Fill in the details yourself.`}
+      </Text>
+    </Card>
+  );
+}

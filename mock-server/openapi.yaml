@@ -73,14 +73,101 @@ components:
       properties:
         refreshToken: { type: string }
 
+    OAuthProvider:
+      type: string
+      enum: [google, apple]
+
+    OAuthRequest:
+      type: object
+      required: [idToken]
+      description: >
+        The identity token issued to the device by the provider's native SDK.
+        The backend verifies it against the provider's public keys; the app
+        never holds a provider secret.
+      properties:
+        idToken: { type: string }
+        displayName:
+          type: string
+          nullable: true
+          description: >
+            Apple only shares the user's name on the very first sign-in and
+            never puts it in the identity token, so the app forwards it here.
+
     Collection:
       type: object
-      required: [id, userId, name]
+      required: [id, userId, name, itemCount, totalEstimatedValue, coverPhotoUrl, createdAt]
       properties:
         id: { type: string }
         userId: { type: string }
         name: { type: string }
         itemCount: { type: integer }
+        totalEstimatedValue: { type: number }
+        coverPhotoUrl:
+          type: string
+          nullable: true
+          description: First photo of the most recently added item that has one.
+        createdAt: { type: string, format: date-time }
+
+    TagValue:
+      type: object
+      required: [id, label, position]
+      properties:
+        id: { type: string }
+        label: { type: string }
+        position:
+          type: integer
+          description: >
+            0-based rank within the category; the order the user arranged
+            (e.g. Common=0 < Uncommon=1 < Rare=2). Sorting by a category uses this.
+
+    TagCategory:
+      type: object
+      required: [id, collectionId, name, values]
+      description: >
+        A user-defined tag dimension of one collection (e.g. "Pokemon",
+        "Rarity"). An item has at most one value per category.
+      properties:
+        id: { type: string }
+        collectionId: { type: string }
+        name: { type: string }
+        values:
+          type: array
+          description: Ordered by position.
+          items: { $ref: '#/components/schemas/TagValue' }
+
+    TagCategoryNameRequest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 40 }
+
+    TagValueLabelRequest:
+      type: object
+      required: [label]
+      properties:
+        label: { type: string, minLength: 1, maxLength: 60 }
+
+    TagValueOrderRequest:
+      type: object
+      required: [valueIds]
+      properties:
+        valueIds:
+          type: array
+          description: Every value id of the category, in the new order.
+          items: { type: string }
+
+    ItemTag:
+      type: object
+      required: [categoryId, valueId]
+      properties:
+        categoryId: { type: string }
+        valueId: { type: string }
+
+    CollectionNameRequest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
 
     ConditionGrade:
       type: string
@@ -98,10 +185,27 @@ components:
         conditionGrade: { $ref: '#/components/schemas/ConditionGrade' }
         estimatedValue: { type: number, nullable: true }
         isOpenToTrade: { type: boolean }
-        photoUrls:
+        tags:
           type: array
-          items: { type: string }
+          description: At most one entry per category; categories belong to the item's collection.
+          items: { $ref: '#/components/schemas/ItemTag' }
+        photos:
+          type: array
+          items: { $ref: '#/components/schemas/ItemPhoto' }
         createdAt: { type: string, format: date-time }
+
+    ItemPhoto:
+      type: object
+      required: [id, url, moderationStatus]
+      properties:
+        id: { type: string }
+        url: { type: string, description: CDN URL of the photo }
+        moderationStatus:
+          type: string
+          enum: [pending, approved, rejected]
+          description: >
+            Photos are visible to their owner immediately but only shown to
+            other users once approved (ARCHITECTURE.md section 6.4).
 
     CreateItemRequest:
       type: object
@@ -113,6 +217,67 @@ components:
         conditionGrade: { $ref: '#/components/schemas/ConditionGrade' }
         estimatedValue: { type: number, nullable: true }
         isOpenToTrade: { type: boolean, default: false }
+        tags:
+          type: array
+          items: { $ref: '#/components/schemas/ItemTag' }
+
+    UpdateItemRequest:
+      type: object
+      description: Partial update. Only the fields present are changed.
+      properties:
+        collectionId:
+          type: string
+          description: >
+            Moves the item to another of the user's collections. Tag categories
+            are per collection, so the item's tags are cleared on move (any
+            `tags` in the same request apply to the new collection).
+        tags:
+          type: array
+          description: Replaces the item's tags entirely.
+          items: { $ref: '#/components/schemas/ItemTag' }
+        catalogItemId: { type: string, nullable: true }
+        title: { type: string }
+        notes: { type: string, nullable: true }
+        conditionGrade: { $ref: '#/components/schemas/ConditionGrade' }
+        estimatedValue: { type: number, nullable: true }
+        isOpenToTrade: { type: boolean }
+
+    CollectionStats:
+      type: object
+      required: [itemCount, totalEstimatedValue, openToTradeCount, completionPercent]
+      properties:
+        itemCount: { type: integer }
+        totalEstimatedValue: { type: number }
+        openToTradeCount: { type: integer }
+        completionPercent:
+          type: number
+          nullable: true
+          description: >
+            Set-completion percentage (0-100). Null until the catalog layer
+            exposes set data (BrickLink/IGDB set-completion endpoints).
+
+    PhotoUploadTicketRequest:
+      type: object
+      required: [contentType]
+      properties:
+        contentType: { type: string, enum: [image/jpeg] }
+
+    PhotoUploadTicket:
+      type: object
+      required: [uploadUrl, photoKey, expiresAt]
+      description: >
+        A pre-signed URL the app PUTs the raw image bytes to directly (object
+        storage, not this API), then confirms via POST /items/{itemId}/photos.
+      properties:
+        uploadUrl: { type: string }
+        photoKey: { type: string }
+        expiresAt: { type: string, format: date-time }
+
+    AttachPhotoRequest:
+      type: object
+      required: [photoKey]
+      properties:
+        photoKey: { type: string }
 
     CatalogItem:
       type: object
@@ -122,6 +287,10 @@ components:
         source: { type: string, enum: [igdb, bricklink, tcg, upc, manual] }
         name: { type: string }
         imageUrl: { type: string, nullable: true }
+        estimatedValue:
+          type: number
+          nullable: true
+          description: Market value estimate from the provider, if it has one.
         metadata: { type: object, additionalProperties: true }
 
     ScanRequest:
@@ -191,13 +360,38 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
+  /auth/oauth/{provider}:
+    post:
+      operationId: oauthSignIn
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/OAuthProvider' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OAuthRequest' }
+      responses:
+        '200':
+          description: Signed in (account created on first use)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthTokens' }
+        '401':
+          description: Identity token rejected
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
   /collections:
     get:
       operationId: listMyCollections
       security: [{ bearerAuth: [] }]
       responses:
         '200':
-          description: The current user's collections
+          description: The current user's collections, newest first
           content:
             application/json:
               schema:
@@ -207,6 +401,92 @@ paths:
                   data:
                     type: array
                     items: { $ref: '#/components/schemas/Collection' }
+    post:
+      operationId: createCollection
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CollectionNameRequest' }
+      responses:
+        '201':
+          description: Collection created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Collection' }
+        '400':
+          description: Invalid name
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: The user already has a collection with this name (case-insensitive)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /collections/{collectionId}:
+    parameters:
+      - name: collectionId
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      operationId: getCollection
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Collection
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Collection' }
+        '404':
+          description: Not found (or not yours)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    patch:
+      operationId: renameCollection
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CollectionNameRequest' }
+      responses:
+        '200':
+          description: Renamed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Collection' }
+        '400':
+          description: Invalid name
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: Not found (or not yours)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: Name already used by another of the user's collections
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    delete:
+      operationId: deleteCollection
+      security: [{ bearerAuth: [] }]
+      description: Deletes the collection AND every item (and photo) in it.
+      responses:
+        '204':
+          description: Deleted
+        '404':
+          description: Not found (or not yours)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   /collections/{collectionId}/items:
     get:
@@ -248,6 +528,260 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Item' }
+        '400':
+          description: Invalid item
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: Collection not found (or not yours)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /collections/{collectionId}/tag-categories:
+    parameters:
+      - name: collectionId
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      operationId: listTagCategories
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: The collection's tag categories (oldest first), values ordered by position
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/TagCategory' }
+        '404':
+          description: Collection not found (or not yours)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    post:
+      operationId: createTagCategory
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TagCategoryNameRequest' }
+      responses:
+        '201':
+          description: Created (with no values)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TagCategory' }
+        '400':
+          description: Invalid name
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: Collection not found (or not yours)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: Category name already used in this collection (case-insensitive)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /tag-categories/{categoryId}:
+    parameters:
+      - name: categoryId
+        in: path
+        required: true
+        schema: { type: string }
+    patch:
+      operationId: renameTagCategory
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TagCategoryNameRequest' }
+      responses:
+        '200':
+          description: Renamed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TagCategory' }
+        '400':
+          description: Invalid name
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: Not found (or not yours)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: Name already used in this collection
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    delete:
+      operationId: deleteTagCategory
+      security: [{ bearerAuth: [] }]
+      description: Deletes the category, its values, and removes them from all items.
+      responses:
+        '204':
+          description: Deleted
+        '404':
+          description: Not found (or not yours)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /tag-categories/{categoryId}/values:
+    parameters:
+      - name: categoryId
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      operationId: createTagValue
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TagValueLabelRequest' }
+      responses:
+        '201':
+          description: Created, appended at the end of the order
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TagValue' }
+        '400':
+          description: Invalid label
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: Category not found (or not yours)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: Label already exists in this category (case-insensitive)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /tag-categories/{categoryId}/values/order:
+    parameters:
+      - name: categoryId
+        in: path
+        required: true
+        schema: { type: string }
+    put:
+      operationId: reorderTagValues
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TagValueOrderRequest' }
+      responses:
+        '200':
+          description: Category with values renumbered 0..n-1 in the given order
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TagCategory' }
+        '400':
+          description: valueIds is not exactly the category's value ids
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: Category not found (or not yours)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /tag-categories/{categoryId}/values/{valueId}:
+    parameters:
+      - name: categoryId
+        in: path
+        required: true
+        schema: { type: string }
+      - name: valueId
+        in: path
+        required: true
+        schema: { type: string }
+    patch:
+      operationId: renameTagValue
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TagValueLabelRequest' }
+      responses:
+        '200':
+          description: Renamed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TagValue' }
+        '400':
+          description: Invalid label
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: Not found (or not yours)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: Label already exists in this category
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    delete:
+      operationId: deleteTagValue
+      security: [{ bearerAuth: [] }]
+      description: Deletes the value and removes it from all items; remaining values are renumbered.
+      responses:
+        '204':
+          description: Deleted
+        '404':
+          description: Not found (or not yours)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /collections/{collectionId}/stats:
+    get:
+      operationId: getCollectionStats
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: collectionId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Aggregate stats for the collection
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CollectionStats' }
+        '404':
+          description: Collection not found (or not yours)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   /items/{itemId}:
     get:
@@ -281,13 +815,18 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/CreateItemRequest' }
+            schema: { $ref: '#/components/schemas/UpdateItemRequest' }
       responses:
         '200':
           description: Updated item
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Item' }
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
     delete:
       operationId: deleteItem
       security: [{ bearerAuth: [] }]
@@ -299,6 +838,90 @@ paths:
       responses:
         '204':
           description: Deleted
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /items/{itemId}/photos/upload-url:
+    post:
+      operationId: createPhotoUploadTicket
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: itemId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PhotoUploadTicketRequest' }
+      responses:
+        '201':
+          description: Pre-signed upload URL
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PhotoUploadTicket' }
+        '404':
+          description: Item not found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /items/{itemId}/photos:
+    post:
+      operationId: attachPhoto
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: itemId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AttachPhotoRequest' }
+      responses:
+        '201':
+          description: Photo attached (moderation runs asynchronously)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ItemPhoto' }
+        '400':
+          description: Nothing was uploaded under this photoKey
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: Item not found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /items/{itemId}/photos/{photoId}:
+    delete:
+      operationId: deletePhoto
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: itemId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: photoId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '204':
+          description: Deleted
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   /catalog/scan:
     post:
