@@ -1,0 +1,57 @@
+// Strings used by shared code (components, API errors, offline sync).
+// Plurals use i18next's suffixes: key_one / key_other, picked by `count`.
+
+export const commonEn = {
+  actions: {
+    tryAgain: 'Try again',
+    dismiss: 'Dismiss',
+    ok: 'OK',
+    details: 'Details',
+    cancel: 'Cancel',
+    delete: 'Delete',
+    save: 'Save',
+    done: 'Done',
+    reset: 'Reset',
+    close: 'Close',
+    add: 'Add',
+    edit: 'Edit',
+  },
+  errors: {
+    title: 'Something went wrong',
+    generic: 'Something went wrong. Please try again.',
+    noLongerExists: 'This no longer exists.',
+    nameTaken: '“{{name}}” already exists',
+  },
+  upload: {
+    httpError: 'Upload failed (HTTP {{status}}). Please try again.',
+    networkError: 'Upload failed — check your connection and try again.',
+    cancelled: 'Upload cancelled.',
+  },
+  progress: 'Progress',
+  reorder: {
+    rowLabel: '{{label}}, position {{position}} of {{count}}',
+    moveUp: 'Move up',
+    moveDown: 'Move down',
+  },
+  offline: {
+    changes_one: '{{count}} change',
+    changes_other: '{{count}} changes',
+    rejectedTitle_one: '{{count}} change couldn’t be saved',
+    rejectedTitle_other: '{{count}} changes couldn’t be saved',
+    rejectedBody_one: 'The server refused it — e.g. a name that’s already taken. Your other changes are fine.',
+    rejectedBody_other: 'The server refused them — e.g. a name that’s already taken. Your other changes are fine.',
+    rejectedLine: '• {{description}}: {{message}}',
+    offlineTitle: 'You’re offline',
+    offlinePending_one: '{{count}} change saved on this device — it’ll sync when you’re back online.',
+    offlinePending_other: '{{count}} changes saved on this device — they’ll sync when you’re back online.',
+    offlineIdle: 'You can keep adding and editing — changes are saved on this device and sync when you’re back online.',
+    retryingTitle: 'Can’t reach the server',
+    retryingBody_one: '{{count}} change saved on this device. We’ll keep retrying.',
+    retryingBody_other: '{{count}} changes saved on this device. We’ll keep retrying.',
+    retryNow: 'Retry now',
+    syncing_one: 'Syncing {{count}} change…',
+    syncing_other: 'Syncing {{count}} changes…',
+    notLoadedTitle: 'You’re offline',
+    notLoadedBody: 'This hasn’t been loaded on this device yet. Connect to the internet to load it.',
+  },
+} as const;

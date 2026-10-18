@@ -8,6 +8,8 @@ jest.mock('@react-native-async-storage/async-storage', () => require('@react-nat
 // exercise our screens' logic, not these SDKs, so stub them at the boundary.
 // Individual tests can override any of these with jest.mocked(...).
 
+jest.mock('@react-native-community/netinfo', () => require('@react-native-community/netinfo/jest/netinfo-mock.js'));
+
 jest.mock('react-native-vision-camera', () => ({
   Camera: () => null,
   useCameraDevice: () => undefined,
@@ -41,15 +43,6 @@ jest.mock('@react-native-google-signin/google-signin', () => ({
   isSuccessResponse: response => response?.type === 'success',
 }));
 
-jest.mock('@invertase/react-native-apple-authentication', () => ({
-  appleAuth: {
-    isSupported: false,
-    performRequest: jest.fn(),
-    Operation: { LOGIN: 1 },
-    Scope: { EMAIL: 0, FULL_NAME: 1 },
-    Error: { CANCELED: '1001' },
-  },
-}));
 
 // openapi-fetch captures globalThis.fetch when the API client module loads, so
 // install the mock before anything imports it. Tests program it per-route via

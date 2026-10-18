@@ -3,26 +3,28 @@ import { FlatList, Pressable, RefreshControl, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTranslation } from 'react-i18next';
 import { Button, Card, EmptyState, ErrorState, Skeleton, Text } from '@shared/components';
 import { useTheme } from '@shared/theme/ThemeProvider';
 import { apiErrorMessage } from '@shared/api/errors';
 import { formatCurrency } from '@shared/utils/format';
+import { SyncStatusBanner } from '@shared/offline/SyncStatusBanner';
 import type { RootStackParamList } from '@app/navigation/RootNavigator';
 import { useCollections, type Collection } from '../api';
 import { Thumbnail } from '../components/Thumbnail';
 
-function itemCountLabel(count: number) {
-  return count === 1 ? '1 item' : `${count} items`;
-}
-
 function CollectionRow({ collection, onPress }: { collection: Collection; onPress: () => void }) {
   const theme = useTheme();
-  const summary = [itemCountLabel(collection.itemCount), collection.totalEstimatedValue > 0 ? formatCurrency(collection.totalEstimatedValue) : null]
+  const { t } = useTranslation(['collections', 'common']);
+  const summary = [
+    t('list.itemCount', { count: collection.itemCount }),
+    collection.totalEstimatedValue > 0 ? formatCurrency(collection.totalEstimatedValue) : null,
+  ]
     .filter(Boolean)
     .join(' · ');
 
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${collection.name}, ${summary}`} onPress={onPress}>
+    <Pressable accessibilityRole="button" accessibilityLabel={t('list.rowLabel', { name: collection.name, summary })} onPress={onPress}>
       {({ pressed }) => (
         <Card style={{ flexDirection: 'row', gap: theme.spacing.md, alignItems: 'center', opacity: pressed ? 0.85 : 1 }}>
           <Thumbnail uri={collection.coverPhotoUrl} label={collection.name} size={72} />
@@ -43,8 +45,9 @@ function CollectionRow({ collection, onPress }: { collection: Collection; onPres
 
 function LoadingSkeleton() {
   const theme = useTheme();
+  const { t } = useTranslation(['collections', 'common']);
   return (
-    <View style={{ gap: theme.spacing.md }} accessibilityLabel="Loading your collections">
+    <View style={{ gap: theme.spacing.md }} accessibilityLabel={t('list.loading')}>
       {[0, 1].map(i => (
         <Card key={i} style={{ flexDirection: 'row', gap: theme.spacing.md, alignItems: 'center' }}>
           <Skeleton width={72} height={72} radius={theme.radii.md} />
@@ -62,12 +65,15 @@ function LoadingSkeleton() {
 export function CollectionsScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const { t } = useTranslation(['collections', 'common']);
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const collections = useCollections();
 
   if (collections.isError) {
     return <ErrorState message={apiErrorMessage(collections.error)} onRetry={() => void collections.refetch()} />;
   }
+  // Never loaded on this device, and no connection to load it with.
+  const offlineAndEmpty = collections.isPending && collections.fetchStatus === 'paused';
 
   const newCollection = () => navigation.navigate('CollectionForm');
   const hasCollections = (collections.data?.length ?? 0) > 0;
@@ -82,19 +88,22 @@ export function CollectionsScreen() {
         <View style={{ gap: theme.spacing.lg, marginBottom: theme.spacing.xs }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing.md }}>
             <Text variant="heading" accessibilityRole="header">
-              My collections
+              {t('list.heading')}
             </Text>
-            {hasCollections ? <Button label="New collection" variant="secondary" onPress={newCollection} /> : null}
+            {hasCollections ? <Button label={t('list.newCollection')} variant="secondary" onPress={newCollection} /> : null}
           </View>
-          {collections.isPending ? <LoadingSkeleton /> : null}
+          <SyncStatusBanner />
+          {collections.isPending && !offlineAndEmpty ? <LoadingSkeleton /> : null}
         </View>
       }
       ListEmptyComponent={
-        collections.isPending ? undefined : (
+        offlineAndEmpty ? (
+          <EmptyState title={t('common:offline.notLoadedTitle')} message={t('common:offline.notLoadedBody')} />
+        ) : collections.isPending ? undefined : (
           <EmptyState
-            title="Start your first collection"
-            message="Group your items however you like — e.g. “LEGO Star Wars” or “Nintendo Switch games”. Then scan or add items to it."
-            actionLabel="Create a collection"
+            title={t('list.emptyTitle')}
+            message={t('list.emptyMessage')}
+            actionLabel={t('list.emptyAction')}
             onAction={newCollection}
           />
         )

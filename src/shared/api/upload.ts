@@ -1,3 +1,5 @@
+import { i18n } from '@shared/i18n';
+
 // Direct-to-object-storage upload via a pre-signed URL (ARCHITECTURE.md §5.1:
 // large files never go through the API servers). Uses XMLHttpRequest rather
 // than fetch because fetch exposes no upload-progress events.
@@ -44,16 +46,16 @@ export async function uploadToPresignedUrl({ uploadUrl, fileUri, contentType, on
         onProgress?.(1);
         resolve();
       } else {
-        reject(new UploadError(`Upload failed (HTTP ${xhr.status}). Please try again.`, xhr.status));
+        reject(new UploadError(i18n.t('common:upload.httpError', { status: xhr.status }), xhr.status));
       }
     };
     xhr.onerror = () => {
       cleanup();
-      reject(new UploadError('Upload failed — check your connection and try again.'));
+      reject(new UploadError(i18n.t('common:upload.networkError')));
     };
     xhr.onabort = () => {
       cleanup();
-      reject(new UploadError('Upload cancelled.'));
+      reject(new UploadError(i18n.t('common:upload.cancelled')));
     };
 
     xhr.open('PUT', uploadUrl);

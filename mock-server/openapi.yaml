@@ -141,10 +141,38 @@ components:
       properties:
         name: { type: string, minLength: 1, maxLength: 40 }
 
+    CreateTagCategoryRequest:
+      type: object
+      required: [name]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: >
+            Optional client-generated id (UUID). Lets the app create things
+            offline and reference them before the server has seen them, and
+            makes the request idempotent: repeating a create with the same id
+            returns the existing resource (200) instead of a duplicate.
+        name: { type: string, minLength: 1, maxLength: 40 }
+
     TagValueLabelRequest:
       type: object
       required: [label]
       properties:
+        label: { type: string, minLength: 1, maxLength: 60 }
+
+    CreateTagValueRequest:
+      type: object
+      required: [label]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: >
+            Optional client-generated id (UUID). Lets the app create things
+            offline and reference them before the server has seen them, and
+            makes the request idempotent: repeating a create with the same id
+            returns the existing resource (200) instead of a duplicate.
         label: { type: string, minLength: 1, maxLength: 60 }
 
     TagValueOrderRequest:
@@ -167,6 +195,20 @@ components:
       type: object
       required: [name]
       properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+
+    CreateCollectionRequest:
+      type: object
+      required: [name]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: >
+            Optional client-generated id (UUID). Lets the app create things
+            offline and reference them before the server has seen them, and
+            makes the request idempotent: repeating a create with the same id
+            returns the existing resource (200) instead of a duplicate.
         name: { type: string, minLength: 1, maxLength: 80 }
 
     ConditionGrade:
@@ -211,6 +253,14 @@ components:
       type: object
       required: [title, conditionGrade]
       properties:
+        id:
+          type: string
+          format: uuid
+          description: >
+            Optional client-generated id (UUID). Lets the app create things
+            offline and reference them before the server has seen them, and
+            makes the request idempotent: repeating a create with the same id
+            returns the existing resource (200) instead of a duplicate.
         catalogItemId: { type: string, nullable: true }
         title: { type: string }
         notes: { type: string, nullable: true }
@@ -408,8 +458,13 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/CollectionNameRequest' }
+            schema: { $ref: '#/components/schemas/CreateCollectionRequest' }
       responses:
+        '200':
+          description: Replay of an earlier create with the same id; returns the existing collection
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Collection' }
         '201':
           description: Collection created
           content:
@@ -523,6 +578,11 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/CreateItemRequest' }
       responses:
+        '200':
+          description: Replay of an earlier create with the same id; returns the existing item
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Item' }
         '201':
           description: Item created
           content:
@@ -572,8 +632,13 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/TagCategoryNameRequest' }
+            schema: { $ref: '#/components/schemas/CreateTagCategoryRequest' }
       responses:
+        '200':
+          description: Replay of an earlier create with the same id; returns the existing category
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TagCategory' }
         '201':
           description: Created (with no values)
           content:
@@ -656,8 +721,13 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/TagValueLabelRequest' }
+            schema: { $ref: '#/components/schemas/CreateTagValueRequest' }
       responses:
+        '200':
+          description: Replay of an earlier create with the same id; returns the existing value
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TagValue' }
         '201':
           description: Created, appended at the end of the order
           content:

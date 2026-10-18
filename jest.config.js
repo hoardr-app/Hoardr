@@ -19,4 +19,5 @@ module.exports = {
   ...reactNativePreset,
   transformIgnorePatterns: [`node_modules/(?!(?:${esmPackages.join('|')})/)`],
   setupFiles: [...(reactNativePreset.setupFiles ?? []), './jest.setup.js'],
+  setupFilesAfterEnv: [...(reactNativePreset.setupFilesAfterEnv ?? []), './jest.afterEnv.js'],
 };

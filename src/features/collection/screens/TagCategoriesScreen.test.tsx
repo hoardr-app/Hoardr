@@ -50,12 +50,14 @@ test('adds a category and a value', async () => {
   const categories: ReturnType<typeof rarity>[] = [];
   const calls = mockApi({
     'GET /collections/{id}/tag-categories': () => ({ body: { data: categories } }),
-    'POST /collections/{id}/tag-categories': () => {
-      categories.push({ ...rarity(), values: [] });
+    'POST /collections/{id}/tag-categories': async req => {
+      const { id, name } = (await req.json()) as { id: string; name: string };
+      categories.push({ ...rarity(), id, name, values: [] });
       return { status: 201, body: categories[0] };
     },
-    'POST /tag-categories/{id}/values': () => {
-      const value = { id: 'holo', label: 'Holo Rare', position: 0 };
+    'POST /tag-categories/{id}/values': async req => {
+      const { id, label } = (await req.json()) as { id: string; label: string };
+      const value = { id, label, position: 0 };
       categories[0].values.push(value);
       return { status: 201, body: value };
     },
@@ -70,5 +72,9 @@ test('adds a category and a value', async () => {
   await fireEvent.press(getAllByRole('button', { name: 'Add' })[1]);
 
   expect(await findByLabelText('Holo Rare, position 1 of 1')).toBeTruthy();
-  expect(calls.filter(c => c.method === 'POST').map(c => c.body)).toEqual([{ name: 'Rarity' }, { label: 'Holo Rare' }]);
+  await waitFor(() => expect(calls.filter(c => c.method === 'POST')).toHaveLength(2));
+  expect(calls.filter(c => c.method === 'POST').map(c => c.body)).toEqual([
+    { id: expect.any(String), name: 'Rarity' },
+    { id: expect.any(String), label: 'Holo Rare' },
+  ]);
 });

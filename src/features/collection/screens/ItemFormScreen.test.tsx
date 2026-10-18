@@ -53,10 +53,13 @@ test('a scanned catalog match pre-fills the form and saves into the chosen colle
   await fireEvent.press(getByRole('radio', { name: 'Loose' }));
   await fireEvent.press(getByRole('button', { name: 'Add to collection' }));
 
-  await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('ItemDetail', { itemId: 'item_new' }));
+  await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('ItemDetail', { itemId: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/) }));
+  const { itemId } = navigation.replace.mock.calls[0][1];
+  await waitFor(() => expect(calls.find(c => c.method === 'POST')).toBeDefined());
   const post = calls.find(c => c.method === 'POST');
   expect(post?.path).toBe('/collections/col_1/items');
   expect(post?.body).toEqual({
+    id: itemId,
     title: 'Zelda',
     conditionGrade: 'loose',
     estimatedValue: 45,
@@ -129,10 +132,11 @@ test('tags: pick an existing value and create a new one inline', async () => {
   const calls = mockApi({
     'GET /collections/{id}': { body: lego },
     'GET /collections/{id}/tag-categories': () => ({ body: { data: categories } }),
-    'POST /tag-categories/{id}/values': () => {
-      const mewtwo = { id: 'mewtwo', label: 'Mewtwo', position: 1 };
-      categories[0].values.push(mewtwo); // the server now has it too
-      return { status: 201, body: mewtwo };
+    'POST /tag-categories/{id}/values': async req => {
+      const { id, label } = (await req.json()) as { id: string; label: string };
+      const value = { id, label, position: categories[0].values.length };
+      categories[0].values.push(value); // the server now has it too
+      return { status: 201, body: value };
     },
     'POST /collections/{id}/items': { status: 201, body: createdItem },
   });
@@ -149,11 +153,17 @@ test('tags: pick an existing value and create a new one inline', async () => {
   await fireEvent.press(getByRole('button', { name: 'Add to collection' }));
 
   await waitFor(() => expect(navigation.replace).toHaveBeenCalled());
-  expect(calls.find(c => c.path === '/tag-categories/pkmn/values')?.body).toEqual({ label: 'Mewtwo' });
+  await waitFor(() => expect(calls.find(c => c.path === '/collections/col_1/items')).toBeDefined());
+  // The new value is created with a client id, and the item references that
+  // same id — in order, so the server already knows it when the item arrives.
+  const valueCall = calls.find(c => c.path === '/tag-categories/pkmn/values')!;
+  expect(valueCall.body).toEqual({ id: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/), label: 'Mewtwo' });
+  const mewtwoId = (valueCall.body as { id: string }).id;
+  expect(calls.indexOf(valueCall)).toBeLessThan(calls.findIndex(c => c.path === '/collections/col_1/items'));
   expect(calls.find(c => c.path === '/collections/col_1/items')?.body).toMatchObject({
     tags: expect.arrayContaining([
       { categoryId: 'rarity', valueId: 'ex' },
-      { categoryId: 'pkmn', valueId: 'mewtwo' },
+      { categoryId: 'pkmn', valueId: mewtwoId },
     ]),
   });
   // Let the post-create refetch of the categories settle inside the test.

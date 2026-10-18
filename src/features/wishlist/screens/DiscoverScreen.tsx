@@ -1,6 +1,8 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { PlaceholderScreen } from '@shared/components';
 
 export function DiscoverScreen() {
-  return <PlaceholderScreen title="Discover" subtitle="Suggested trade matches will show up here (Phase C)." />;
+  const { t } = useTranslation('app');
+  return <PlaceholderScreen title={t('tabs.discover')} subtitle={t('placeholders.discover')} />;
 }

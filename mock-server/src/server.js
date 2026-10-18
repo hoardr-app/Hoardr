@@ -83,6 +83,34 @@ function validCollectionName(req, res, { exceptId } = {}) {
   return name;
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// Client-generated ids (offline creates). Returns { id } for a fresh id (or
+// undefined when the client sent none), { replay: existing } when this create
+// already happened — the app retries after lost responses, so this must be a
+// no-op that returns the original — or null after sending a 400/409.
+function resolveClientId(req, res, find, isOwn) {
+  const id = req.body?.id;
+  if (id === undefined || id === null) return { id: undefined };
+  if (typeof id !== 'string' || !UUID_RE.test(id)) {
+    badRequest(res, 'id must be a UUID', { id: 'invalid' });
+    return null;
+  }
+  const existing = find(id);
+  if (!existing) return { id };
+  if (isOwn(existing)) return { replay: existing };
+  res.status(409).json({ error: { code: 'id_conflict', message: 'This id is already in use' } });
+  return null;
+}
+
+function findTagValue(id) {
+  for (const category of tagCategories.values()) {
+    const value = category.values.find(v => v.id === id);
+    if (value) return { category, value };
+  }
+  return null;
+}
+
 function categoriesOf(collectionId) {
   return [...tagCategories.values()]
     .filter(c => c.collectionId === collectionId)
@@ -269,9 +297,12 @@ router.get('/collections', requireAuth, (req, res) => {
 });
 
 router.post('/collections', requireAuth, (req, res) => {
+  const resolved = resolveClientId(req, res, id => collections.get(id), c => c.userId === req.userId);
+  if (!resolved) return;
+  if (resolved.replay) return res.json(serializeCollection(resolved.replay, req));
   const name = validCollectionName(req, res);
   if (!name) return;
-  res.status(201).json(serializeCollection(seedCollection(req.userId, name), req));
+  res.status(201).json(serializeCollection(seedCollection(req.userId, name, resolved.id), req));
 });
 
 router.get('/collections/:collectionId', requireAuth, (req, res) => {
@@ -318,13 +349,21 @@ router.get('/collections/:collectionId/tag-categories', requireAuth, (req, res) 
 router.post('/collections/:collectionId/tag-categories', requireAuth, (req, res) => {
   const collection = ownedCollection(req, res);
   if (!collection) return;
+  const resolved = resolveClientId(
+    req,
+    res,
+    id => tagCategories.get(id),
+    c => c.collectionId === collection.id,
+  );
+  if (!resolved) return;
+  if (resolved.replay) return res.json(serializeCategory(resolved.replay));
   const name = validName(res, req.body?.name, {
     max: MAX_TAG_CATEGORY_NAME,
     siblings: categoriesOf(collection.id).map(c => c.name),
     what: 'Category name',
   });
   if (!name) return;
-  const id = `tagcat_${nanoid(8)}`;
+  const id = resolved.id ?? `tagcat_${nanoid(8)}`;
   const category = { id, collectionId: collection.id, name, createdAt: new Date().toISOString(), values: [] };
   tagCategories.set(id, category);
   res.status(201).json(serializeCategory(category));
@@ -358,13 +397,16 @@ router.delete('/tag-categories/:categoryId', requireAuth, (req, res) => {
 router.post('/tag-categories/:categoryId/values', requireAuth, (req, res) => {
   const category = ownedCategory(req, res);
   if (!category) return;
+  const resolved = resolveClientId(req, res, findTagValue, found => found.category.id === category.id);
+  if (!resolved) return;
+  if (resolved.replay) return res.json(resolved.replay.value);
   const label = validName(res, req.body?.label, {
     max: MAX_TAG_VALUE_LABEL,
     siblings: category.values.map(v => v.label),
     what: 'Value',
   });
   if (!label) return;
-  const value = { id: `tagval_${nanoid(8)}`, label, position: category.values.length };
+  const value = { id: resolved.id ?? `tagval_${nanoid(8)}`, label, position: category.values.length };
   category.values.push(value);
   res.status(201).json(value);
 });
@@ -430,6 +472,14 @@ router.get('/collections/:collectionId/stats', requireAuth, (req, res) => {
 router.post('/collections/:collectionId/items', requireAuth, (req, res) => {
   const collection = ownedCollection(req, res);
   if (!collection) return;
+  const resolved = resolveClientId(
+    req,
+    res,
+    id => items.get(id),
+    i => collections.get(i.collectionId)?.userId === req.userId,
+  );
+  if (!resolved) return;
+  if (resolved.replay) return res.json(serializeItem(resolved.replay, req));
   const body = req.body || {};
   const errors = validateItemFields(body, { partial: false });
   if (errors) return badRequest(res, 'Item is invalid', errors);
@@ -437,6 +487,7 @@ router.post('/collections/:collectionId/items', requireAuth, (req, res) => {
   const tagError = invalidTags(tags, collection.id);
   if (tagError) return badRequest(res, tagError, { tags: 'invalid' });
   const item = seedItem(collection.id, {
+    ...(resolved.id ? { id: resolved.id } : {}),
     ...pickItemFields(body),
     tags: tags.map(t => ({ categoryId: t.categoryId, valueId: t.valueId })),
   });

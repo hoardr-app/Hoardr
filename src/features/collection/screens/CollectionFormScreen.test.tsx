@@ -1,6 +1,7 @@
 import React from 'react';
 import { fireEvent, waitFor } from '@testing-library/react-native';
 import { mockApi } from '@shared/testing/mockApi';
+import { useOutboxStore } from '@shared/offline/outbox';
 import { renderWithProviders } from '@shared/testing/render';
 import { CollectionFormScreen } from './CollectionFormScreen';
 
@@ -23,16 +24,19 @@ const lego = {
   createdAt: '2026-10-18T00:00:00Z',
 };
 
-test('creating a collection goes straight to it, ready for items', async () => {
-  const calls = mockApi({ 'POST /collections': { status: 201, body: lego } });
+test('creating a collection goes straight to it, then syncs with a client-generated id', async () => {
+  const calls = mockApi({ 'POST /collections': req => req.json().then(body => ({ status: 201, body: { ...lego, id: (body as { id: string }).id } })) });
   const { navigation, utils } = setup(undefined);
   const { getByLabelText, getByRole } = await utils;
 
   await fireEvent.changeText(getByLabelText('Collection name'), '  LEGO Star Wars ');
   await fireEvent.press(getByRole('button', { name: 'Create collection' }));
 
-  await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('CollectionDetail', { collectionId: 'col_1' }));
-  expect(calls[0].body).toEqual({ name: 'LEGO Star Wars' });
+  // Saved locally first: navigation doesn't wait for the server.
+  await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('CollectionDetail', { collectionId: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/) }));
+  const { collectionId } = navigation.replace.mock.calls[0][1];
+  await waitFor(() => expect(calls).toHaveLength(1));
+  expect(calls[0].body).toEqual({ id: collectionId, name: 'LEGO Star Wars' });
 });
 
 test('a blank name is rejected before calling the API', async () => {
@@ -46,7 +50,7 @@ test('a blank name is rejected before calling the API', async () => {
   expect(calls).toHaveLength(0);
 });
 
-test('a duplicate name shows the server message', async () => {
+test('if the server later refuses the create (e.g. name taken on another device), it is reported', async () => {
   mockApi({
     'POST /collections': {
       status: 409,
@@ -54,12 +58,18 @@ test('a duplicate name shows the server message', async () => {
     },
   });
   const { utils } = setup(undefined);
-  const { findByText, getByLabelText, getByRole } = await utils;
+  const { getByLabelText, getByRole } = await utils;
 
   await fireEvent.changeText(getByLabelText('Collection name'), 'LEGO Star Wars');
   await fireEvent.press(getByRole('button', { name: 'Create collection' }));
 
-  expect(await findByText('You already have a collection called "LEGO Star Wars"')).toBeTruthy();
+  // A 4xx won't succeed on retry: dropped from the queue and listed for the user.
+  await waitFor(() => expect(useOutboxStore.getState().rejected).toHaveLength(1));
+  expect(useOutboxStore.getState().rejected[0]).toMatchObject({
+    op: { description: 'Create collection “LEGO Star Wars”' },
+    message: 'You already have a collection called "LEGO Star Wars"',
+  });
+  expect(useOutboxStore.getState().ops).toHaveLength(0);
 });
 
 test('renaming saves and returns', async () => {

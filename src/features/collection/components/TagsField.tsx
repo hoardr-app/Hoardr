@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { Button, Chip, Text } from '@shared/components';
 import { useTheme } from '@shared/theme/ThemeProvider';
 import { apiErrorMessage } from '@shared/api/errors';
@@ -17,26 +18,27 @@ type Props = {
 /** One picker per tag category of the collection; at most one value each. */
 export function TagsField({ collectionId, value, onChange, onManageTags }: Props) {
   const theme = useTheme();
+  const { t } = useTranslation('tags');
   const categories = useTagCategories(collectionId);
 
   const setCategoryValue = (categoryId: string, valueId: string | null) =>
-    onChange([...value.filter(t => t.categoryId !== categoryId), ...(valueId ? [{ categoryId, valueId }] : [])]);
+    onChange([...value.filter(tag => tag.categoryId !== categoryId), ...(valueId ? [{ categoryId, valueId }] : [])]);
 
   return (
     <View style={{ gap: theme.spacing.md }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <Text variant="caption" color="secondary">
-          Tags
+          {t('field.title')}
         </Text>
-        <Pressable accessibilityRole="button" accessibilityLabel="Manage tag categories" onPress={onManageTags} hitSlop={8}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('field.manageA11y')} onPress={onManageTags} hitSlop={8}>
           <Text variant="caption" color="brand">
-            Manage tags
+            {t('field.manage')}
           </Text>
         </Pressable>
       </View>
       {categories.data?.length === 0 ? (
         <Text variant="caption" color="secondary">
-          No tag categories in this collection yet. Add some (e.g. “Rarity”) to tag, group and sort items.
+          {t('field.noCategories')}
         </Text>
       ) : null}
       {categories.data?.map(category => (
@@ -44,7 +46,7 @@ export function TagsField({ collectionId, value, onChange, onManageTags }: Props
           key={category.id}
           collectionId={collectionId}
           category={category}
-          selectedValueId={value.find(t => t.categoryId === category.id)?.valueId ?? null}
+          selectedValueId={value.find(tag => tag.categoryId === category.id)?.valueId ?? null}
           onSelect={valueId => setCategoryValue(category.id, valueId)}
         />
       ))}
@@ -64,6 +66,7 @@ function CategoryPicker({
   onSelect: (valueId: string | null) => void;
 }) {
   const theme = useTheme();
+  const { t } = useTranslation('tags');
   const [query, setQuery] = useState('');
   const createValue = useCreateTagValue(collectionId);
   const values = [...category.values].sort((a, b) => a.position - b.position);
@@ -74,10 +77,10 @@ function CategoryPicker({
       <View style={{ gap: theme.spacing.xs }}>
         <Text variant="caption">{category.name}</Text>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm }}>
-          <Chip label={selected.label} selected onPress={() => onSelect(null)} accessibilityHint={`Clears ${category.name}`} />
-          <Pressable accessibilityRole="button" accessibilityLabel={`Clear ${category.name}`} onPress={() => onSelect(null)} hitSlop={8}>
+          <Chip label={selected.label} selected onPress={() => onSelect(null)} accessibilityHint={t('field.clearHint', { category: category.name })} />
+          <Pressable accessibilityRole="button" accessibilityLabel={t('field.clearA11y', { category: category.name })} onPress={() => onSelect(null)} hitSlop={8}>
             <Text variant="caption" color="secondary">
-              Clear
+              {t('field.clear')}
             </Text>
           </Pressable>
         </View>
@@ -103,8 +106,10 @@ function CategoryPicker({
     <View style={{ gap: theme.spacing.xs }}>
       <Text variant="caption">{category.name}</Text>
       <TextInput
-        accessibilityLabel={`${category.name}: search or add a value`}
-        placeholder={values.length ? `Search or add a ${category.name}…` : `Add the first ${category.name}…`}
+        accessibilityLabel={t('field.searchA11y', { category: category.name })}
+        placeholder={
+          values.length ? t('field.searchPlaceholder', { category: category.name }) : t('field.firstPlaceholder', { category: category.name })
+        }
         placeholderTextColor={theme.colors.textSecondary}
         value={query}
         onChangeText={setQuery}
@@ -126,7 +131,12 @@ function CategoryPicker({
         ))}
       </View>
       {q && !exact ? (
-        <Button label={`Add “${query.trim()}” to ${category.name}`} variant="secondary" loading={createValue.isPending} onPress={create} />
+        <Button
+          label={t('field.addValue', { label: query.trim(), category: category.name })}
+          variant="secondary"
+          loading={createValue.isPending}
+          onPress={create}
+        />
       ) : null}
       {createValue.isError ? (
         <Text variant="caption" color="danger">

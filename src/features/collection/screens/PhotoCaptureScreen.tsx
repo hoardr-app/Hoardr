@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Camera, useCameraDevice, usePhotoOutput } from 'react-native-vision-camera';
 import { Button, Card, ProgressBar, Text } from '@shared/components';
@@ -13,15 +14,15 @@ import { CameraPermissionGate, useIsCameraActive } from '../components/CameraPer
 
 type Props = NativeStackScreenProps<RootStackParamList, 'PhotoCapture'>;
 
-const STAGE_LABEL: Record<UploadStage, string> = {
-  idle: '',
-  preparing: 'Preparing photo…',
-  uploading: 'Uploading…',
-  finishing: 'Finishing up…',
-};
+const STAGE_KEY = {
+  preparing: 'photo.preparing',
+  uploading: 'photo.uploading',
+  finishing: 'photo.finishing',
+} as const satisfies Record<Exclude<UploadStage, 'idle'>, string>;
 
 export function PhotoCaptureScreen({ navigation, route }: Props) {
   const theme = useTheme();
+  const { t } = useTranslation(['items', 'common']);
   const insets = useSafeAreaInsets();
   const { itemId } = route.params;
   const [capturedPath, setCapturedPath] = useState<string | null>(null);
@@ -30,26 +31,26 @@ export function PhotoCaptureScreen({ navigation, route }: Props) {
   const close = (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel="Close camera"
+      accessibilityLabel={t('photo.close')}
       disabled={upload.isPending}
       onPress={() => navigation.goBack()}
       hitSlop={theme.spacing.md}
       style={{ position: 'absolute', top: insets.top + theme.spacing.md, left: theme.spacing.lg, padding: theme.spacing.sm, borderRadius: theme.radii.pill, backgroundColor: 'rgba(0,0,0,0.5)' }}>
-      <Text style={{ color: '#fff', fontWeight: theme.typography.weights.bold }}>Close</Text>
+      <Text style={{ color: '#fff', fontWeight: theme.typography.weights.bold }}>{t('common:actions.close')}</Text>
     </Pressable>
   );
 
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }}>
-      <CameraPermissionGate reason="Hoardr uses the camera to photograph items in your collection.">
+      <CameraPermissionGate reason={t('photo.reason')}>
         {capturedPath ? (
           <View style={{ flex: 1 }}>
-            <Image source={{ uri: toFileUri(capturedPath) }} style={{ flex: 1 }} resizeMode="contain" accessibilityLabel="Captured photo" />
+            <Image source={{ uri: toFileUri(capturedPath) }} style={{ flex: 1 }} resizeMode="contain" accessibilityLabel={t('photo.captured')} />
             <View style={{ padding: theme.spacing.lg, paddingBottom: insets.bottom + theme.spacing.lg, gap: theme.spacing.md }}>
               {upload.isPending ? (
                 <Card style={{ gap: theme.spacing.sm }} accessibilityLiveRegion="polite">
-                  <Text>{STAGE_LABEL[upload.stage]}</Text>
-                  <ProgressBar progress={upload.stage === 'uploading' ? upload.progress : upload.stage === 'finishing' ? 1 : 0} accessibilityLabel="Upload progress" />
+                  <Text>{upload.stage === 'idle' ? '' : t(STAGE_KEY[upload.stage])}</Text>
+                  <ProgressBar progress={upload.stage === 'uploading' ? upload.progress : upload.stage === 'finishing' ? 1 : 0} accessibilityLabel={t('photo.uploadProgress')} />
                 </Card>
               ) : null}
               {upload.isError ? (
@@ -59,11 +60,11 @@ export function PhotoCaptureScreen({ navigation, route }: Props) {
               ) : null}
               <View style={{ flexDirection: 'row', gap: theme.spacing.md }}>
                 <View style={{ flex: 1 }}>
-                  <Button label="Retake" variant="secondary" disabled={upload.isPending} onPress={() => setCapturedPath(null)} />
+                  <Button label={t('photo.retake')} variant="secondary" disabled={upload.isPending} onPress={() => setCapturedPath(null)} />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Button
-                    label={upload.isError ? 'Retry upload' : 'Use photo'}
+                    label={upload.isError ? t('photo.retryUpload') : t('photo.usePhoto')}
                     loading={upload.isPending}
                     onPress={() => upload.mutate(capturedPath, { onSuccess: () => navigation.goBack() })}
                   />
@@ -82,6 +83,7 @@ export function PhotoCaptureScreen({ navigation, route }: Props) {
 
 function Viewfinder({ onCaptured }: { onCaptured: (filePath: string) => void }) {
   const theme = useTheme();
+  const { t } = useTranslation(['items', 'common']);
   const insets = useSafeAreaInsets();
   const device = useCameraDevice('back');
   const isActive = useIsCameraActive();
@@ -92,7 +94,7 @@ function Viewfinder({ onCaptured }: { onCaptured: (filePath: string) => void }) 
   if (!device) {
     return (
       <View style={{ flex: 1, justifyContent: 'center', padding: theme.spacing.xl }}>
-        <Text style={{ color: '#fff' }}>No camera found on this device.</Text>
+        <Text style={{ color: '#fff' }}>{t('camera.noCamera')}</Text>
       </View>
     );
   }
@@ -104,7 +106,7 @@ function Viewfinder({ onCaptured }: { onCaptured: (filePath: string) => void }) 
       const file = await photoOutput.capturePhotoToFile({}, {});
       onCaptured(file.filePath);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not take the photo.');
+      setError(e instanceof Error ? e.message : t('photo.captureFailed'));
     } finally {
       setCapturing(false);
     }
@@ -121,7 +123,7 @@ function Viewfinder({ onCaptured }: { onCaptured: (filePath: string) => void }) 
         ) : null}
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Take photo"
+          accessibilityLabel={t('photo.takePhoto')}
           accessibilityState={{ busy: capturing }}
           disabled={capturing}
           onPress={() => void capture()}

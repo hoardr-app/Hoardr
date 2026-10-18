@@ -1,34 +1,46 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { apiClient } from '@shared/api/client';
 import type { components } from '@shared/api/generated/schema';
+import { i18n } from '@shared/i18n';
+import { uuidv4 } from '@shared/utils/id';
+import { assertUniqueName } from './api';
+import { commit, withPendingOps } from './sync';
 
 export type TagCategory = components['schemas']['TagCategory'];
 export type TagValue = components['schemas']['TagValue'];
 export type ItemTag = components['schemas']['ItemTag'];
 
 // Lives under ['collections', id] so it's dropped along with its collection.
+// Writes are saved locally and synced later (see ./sync.ts) — the reducers
+// there also strip deleted categories/values from cached items.
 const tagCategoriesKey = (collectionId: string) => ['collections', collectionId, 'tag-categories'] as const;
-const itemsKey = (collectionId: string) => ['collections', collectionId, 'items'] as const;
 
-function invalidateCategories(queryClient: QueryClient, collectionId: string, { itemsToo = false } = {}) {
-  void queryClient.invalidateQueries({ queryKey: tagCategoriesKey(collectionId) });
-  if (itemsToo) {
-    // Deleting a category/value strips it from items server-side.
-    void queryClient.invalidateQueries({ queryKey: itemsKey(collectionId) });
-    void queryClient.invalidateQueries({ queryKey: ['items'] });
-  }
+// Writes run locally (no network), so they must not pause while offline.
+const LOCAL_WRITE = { networkMode: 'always' } as const;
+
+function categoriesOf(queryClient: QueryClient, collectionId: string) {
+  return queryClient.getQueryData<TagCategory[]>(tagCategoriesKey(collectionId)) ?? [];
+}
+
+function categoryOf(queryClient: QueryClient, collectionId: string, categoryId: string) {
+  return categoriesOf(queryClient, collectionId).find(c => c.id === categoryId);
 }
 
 export function useTagCategories(collectionId: string | undefined) {
   return useQuery({
     queryKey: tagCategoriesKey(collectionId ?? ''),
-    queryFn: async () => {
-      const { data, error } = await apiClient.GET('/collections/{collectionId}/tag-categories', {
-        params: { path: { collectionId: collectionId! } },
-      });
-      if (error) throw error;
-      return data.data;
-    },
+    queryFn: () =>
+      withPendingOps(
+        tagCategoriesKey(collectionId!),
+        async () => {
+          const { data, error } = await apiClient.GET('/collections/{collectionId}/tag-categories', {
+            params: { path: { collectionId: collectionId! } },
+          });
+          if (error) throw error;
+          return data.data;
+        },
+        [],
+      ),
     enabled: !!collectionId,
   });
 }
@@ -36,62 +48,61 @@ export function useTagCategories(collectionId: string | undefined) {
 export function useCreateTagCategory(collectionId: string) {
   const queryClient = useQueryClient();
   return useMutation({
+    ...LOCAL_WRITE,
     mutationFn: async (name: string) => {
-      const { data, error } = await apiClient.POST('/collections/{collectionId}/tag-categories', {
-        params: { path: { collectionId } },
-        body: { name },
-      });
-      if (error) throw error;
-      return data;
+      assertUniqueName(categoriesOf(queryClient, collectionId).map(c => c.name), name);
+      const category: TagCategory = { id: uuidv4(), collectionId, name, values: [] };
+      await commit(queryClient, { type: 'tagCategory.create', payload: { category }, description: i18n.t('tags:changes.addCategory', { name }) });
+      return category;
     },
-    onSuccess: () => invalidateCategories(queryClient, collectionId),
   });
 }
 
 export function useRenameTagCategory(collectionId: string) {
   const queryClient = useQueryClient();
   return useMutation({
+    ...LOCAL_WRITE,
     mutationFn: async ({ categoryId, name }: { categoryId: string; name: string }) => {
-      const { data, error } = await apiClient.PATCH('/tag-categories/{categoryId}', {
-        params: { path: { categoryId } },
-        body: { name },
+      const others = categoriesOf(queryClient, collectionId).filter(c => c.id !== categoryId);
+      assertUniqueName(others.map(c => c.name), name);
+      await commit(queryClient, {
+        type: 'tagCategory.rename',
+        payload: { collectionId, categoryId, name },
+        description: i18n.t('tags:changes.renameCategory', { name }),
       });
-      if (error) throw error;
-      return data;
     },
-    onSuccess: () => invalidateCategories(queryClient, collectionId),
   });
 }
 
 export function useDeleteTagCategory(collectionId: string) {
   const queryClient = useQueryClient();
   return useMutation({
+    ...LOCAL_WRITE,
     mutationFn: async (categoryId: string) => {
-      const { error } = await apiClient.DELETE('/tag-categories/{categoryId}', { params: { path: { categoryId } } });
-      if (error) throw error;
+      const name = categoryOf(queryClient, collectionId, categoryId)?.name ?? i18n.t('tags:changes.fallbackCategory');
+      await commit(queryClient, {
+        type: 'tagCategory.delete',
+        payload: { collectionId, categoryId },
+        description: i18n.t('tags:changes.deleteCategory', { name }),
+      });
     },
-    onSuccess: () => invalidateCategories(queryClient, collectionId, { itemsToo: true }),
   });
 }
 
 export function useCreateTagValue(collectionId: string) {
   const queryClient = useQueryClient();
   return useMutation({
+    ...LOCAL_WRITE,
     mutationFn: async ({ categoryId, label }: { categoryId: string; label: string }) => {
-      const { data, error } = await apiClient.POST('/tag-categories/{categoryId}/values', {
-        params: { path: { categoryId } },
-        body: { label },
+      const category = categoryOf(queryClient, collectionId, categoryId);
+      assertUniqueName((category?.values ?? []).map(v => v.label), label);
+      const value: TagValue = { id: uuidv4(), label, position: category?.values.length ?? 0 };
+      await commit(queryClient, {
+        type: 'tagValue.create',
+        payload: { collectionId, categoryId, value },
+        description: i18n.t('tags:changes.addValue', { label, category: category?.name ?? i18n.t('tags:changes.fallbackTags') }),
       });
-      if (error) throw error;
-      return data;
-    },
-    onSuccess: (value, { categoryId }) => {
-      // Add it to the cache now: the item form selects the new value
-      // immediately and looks it up here — waiting for the refetch would flicker.
-      queryClient.setQueryData<TagCategory[]>(tagCategoriesKey(collectionId), categories =>
-        categories?.map(c => (c.id === categoryId ? { ...c, values: [...c.values, value] } : c)),
-      );
-      invalidateCategories(queryClient, collectionId);
+      return value;
     },
   });
 }
@@ -99,68 +110,47 @@ export function useCreateTagValue(collectionId: string) {
 export function useRenameTagValue(collectionId: string) {
   const queryClient = useQueryClient();
   return useMutation({
+    ...LOCAL_WRITE,
     mutationFn: async ({ categoryId, valueId, label }: { categoryId: string; valueId: string; label: string }) => {
-      const { data, error } = await apiClient.PATCH('/tag-categories/{categoryId}/values/{valueId}', {
-        params: { path: { categoryId, valueId } },
-        body: { label },
+      const others = (categoryOf(queryClient, collectionId, categoryId)?.values ?? []).filter(v => v.id !== valueId);
+      assertUniqueName(others.map(v => v.label), label);
+      await commit(queryClient, {
+        type: 'tagValue.rename',
+        payload: { collectionId, categoryId, valueId, label },
+        description: i18n.t('tags:changes.renameValue', { label }),
       });
-      if (error) throw error;
-      return data;
     },
-    onSuccess: () => invalidateCategories(queryClient, collectionId),
   });
 }
 
 export function useDeleteTagValue(collectionId: string) {
   const queryClient = useQueryClient();
   return useMutation({
+    ...LOCAL_WRITE,
     mutationFn: async ({ categoryId, valueId }: { categoryId: string; valueId: string }) => {
-      const { error } = await apiClient.DELETE('/tag-categories/{categoryId}/values/{valueId}', {
-        params: { path: { categoryId, valueId } },
+      const label =
+        categoryOf(queryClient, collectionId, categoryId)?.values.find(v => v.id === valueId)?.label ?? i18n.t('tags:changes.fallbackTag');
+      await commit(queryClient, {
+        type: 'tagValue.delete',
+        payload: { collectionId, categoryId, valueId },
+        description: i18n.t('tags:changes.deleteValue', { label }),
       });
-      if (error) throw error;
     },
-    onSuccess: () => invalidateCategories(queryClient, collectionId, { itemsToo: true }),
   });
 }
 
-/** Applies the new order to the cache immediately (so a drag doesn't snap back), rolling back on failure. */
+/** The new order shows immediately (it's applied locally first), so a drag never snaps back. */
 export function useReorderTagValues(collectionId: string) {
   const queryClient = useQueryClient();
-  const key = tagCategoriesKey(collectionId);
-
   return useMutation({
+    ...LOCAL_WRITE,
     mutationFn: async ({ categoryId, valueIds }: { categoryId: string; valueIds: string[] }) => {
-      const { data, error } = await apiClient.PUT('/tag-categories/{categoryId}/values/order', {
-        params: { path: { categoryId } },
-        body: { valueIds },
+      const name = categoryOf(queryClient, collectionId, categoryId)?.name ?? i18n.t('tags:changes.fallbackTags');
+      await commit(queryClient, {
+        type: 'tagValue.reorder',
+        payload: { collectionId, categoryId, valueIds },
+        description: i18n.t('tags:changes.reorder', { category: name }),
       });
-      if (error) throw error;
-      return data;
     },
-    onMutate: async ({ categoryId, valueIds }) => {
-      await queryClient.cancelQueries({ queryKey: key });
-      const previous = queryClient.getQueryData<TagCategory[]>(key);
-      queryClient.setQueryData<TagCategory[]>(key, categories =>
-        categories?.map(c =>
-          c.id !== categoryId
-            ? c
-            : {
-                ...c,
-                values: valueIds
-                  .map((id, position) => {
-                    const value = c.values.find(v => v.id === id);
-                    return value ? { ...value, position } : null;
-                  })
-                  .filter((v): v is TagValue => v !== null),
-              },
-        ),
-      );
-      return { previous };
-    },
-    onError: (_error, _vars, context) => {
-      if (context?.previous) queryClient.setQueryData(key, context.previous);
-    },
-    onSettled: () => invalidateCategories(queryClient, collectionId),
   });
 }

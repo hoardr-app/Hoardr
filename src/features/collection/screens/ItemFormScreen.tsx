@@ -2,13 +2,14 @@ import React, { useLayoutEffect, useState } from 'react';
 import { ScrollView, Switch, View } from 'react-native';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { Trans, useTranslation } from 'react-i18next';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Button, Card, Chip, ErrorState, Skeleton, Text, TextField } from '@shared/components';
 import { useTheme } from '@shared/theme/ThemeProvider';
 import { apiErrorMessage } from '@shared/api/errors';
 import type { RootStackParamList } from '@app/navigation/RootNavigator';
 import { useCollection, useCollections, useCreateItem, useItem, useUpdateItem, type Item } from '../api';
-import { CONDITION_GRADES } from '../conditionGrades';
+import { CONDITION_GRADES, conditionLabel } from '../conditionGrades';
 import {
   formValuesFromItem,
   formValuesFromPrefill,
@@ -22,12 +23,13 @@ import { TagsField } from '../components/TagsField';
 type Props = NativeStackScreenProps<RootStackParamList, 'ItemForm'>;
 
 export function ItemFormScreen({ navigation, route }: Props) {
+  const { t } = useTranslation('items');
   const params = route.params;
   const isEdit = 'itemId' in params;
 
   useLayoutEffect(() => {
-    navigation.setOptions({ title: isEdit ? 'Edit item' : 'Add item' });
-  }, [navigation, isEdit]);
+    navigation.setOptions({ title: isEdit ? t('form.editTitle') : t('form.addTitle') });
+  }, [navigation, isEdit, t]);
 
   // Pushed on top, so the half-filled form is still here on the way back.
   const onManageTags = (collectionId: string) => navigation.navigate('TagCategories', { collectionId });
@@ -56,6 +58,7 @@ function CreateItem({
   onManageTags: (collectionId: string) => void;
 }) {
   const theme = useTheme();
+  const { t } = useTranslation('items');
   const collection = useCollection(collectionId);
   const createItem = useCreateItem(collectionId);
 
@@ -66,13 +69,18 @@ function CreateItem({
       header={
         collection.data ? (
           <Text color="secondary">
-            Adding to <Text style={{ fontWeight: theme.typography.weights.bold }}>{collection.data.name}</Text>
+            <Trans
+              t={t}
+              i18nKey="form.addingTo"
+              values={{ name: collection.data.name }}
+              components={{ bold: <Text style={{ fontWeight: theme.typography.weights.bold }} /> }}
+            />
           </Text>
         ) : null
       }
       tagsCollectionId={collectionId}
       onManageTags={onManageTags}
-      submitLabel="Add to collection"
+      submitLabel={t('form.submitCreate')}
       submitting={createItem.isPending}
       submitError={createItem.isError ? apiErrorMessage(createItem.error) : null}
       onSubmit={values =>
@@ -95,6 +103,7 @@ function EditItem({
   onManageTags: (collectionId: string) => void;
 }) {
   const theme = useTheme();
+  const { t } = useTranslation('items');
   const item = useItem(itemId);
   const collections = useCollections();
   const updateItem = useUpdateItem(itemId);
@@ -108,7 +117,7 @@ function EditItem({
   // initialised from data that's about to change underneath it.
   if (!item.data || item.isPlaceholderData) {
     return (
-      <View style={{ padding: theme.spacing.lg, gap: theme.spacing.lg }} accessibilityLabel="Loading item">
+      <View style={{ padding: theme.spacing.lg, gap: theme.spacing.lg }} accessibilityLabel={t('form.loading')}>
         <Skeleton height={44} />
         <Skeleton height={36} width="80%" />
         <Skeleton height={44} />
@@ -127,16 +136,16 @@ function EditItem({
         otherCollections.length > 1 ? (
           <View style={{ gap: theme.spacing.xs }}>
             <Text variant="caption" color="secondary">
-              Collection
+              {t('form.collection')}
             </Text>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.sm }} accessibilityRole="radiogroup" accessibilityLabel="Collection">
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.sm }} accessibilityRole="radiogroup" accessibilityLabel={t('form.collection')}>
               {otherCollections.map(c => (
                 <Chip key={c.id} label={c.name} selected={c.id === currentCollectionId} onPress={() => setTargetCollectionId(c.id)} />
               ))}
             </View>
             {moved && (item.data.tags?.length ?? 0) > 0 ? (
               <Text variant="caption" color="secondary">
-                Tags belong to a collection, so this item's tags will be removed when it moves.
+                {t('form.tagsClearedOnMove')}
               </Text>
             ) : null}
           </View>
@@ -145,7 +154,7 @@ function EditItem({
       // Tag categories are per collection: no tag editing mid-move.
       tagsCollectionId={moved ? null : item.data.collectionId}
       onManageTags={onManageTags}
-      submitLabel="Save changes"
+      submitLabel={t('form.submitEdit')}
       submitting={updateItem.isPending}
       submitError={updateItem.isError ? apiErrorMessage(updateItem.error) : null}
       onSubmit={values =>
@@ -177,6 +186,7 @@ type ItemFormProps = {
 
 function ItemForm({ defaultValues, prefill, header, tagsCollectionId, onManageTags, submitLabel, submitting, submitDisabled, submitError, onSubmit }: ItemFormProps) {
   const theme = useTheme();
+  const { t } = useTranslation('items');
   const {
     control,
     handleSubmit,
@@ -196,8 +206,8 @@ function ItemForm({ defaultValues, prefill, header, tagsCollectionId, onManageTa
         name="title"
         render={({ field }) => (
           <TextField
-            label="Name"
-            placeholder="e.g. Pokémon Base Set Charizard"
+            label={t('form.name')}
+            placeholder={t('form.namePlaceholder')}
             value={field.value}
             onChangeText={field.onChange}
             onBlur={field.onBlur}
@@ -212,13 +222,13 @@ function ItemForm({ defaultValues, prefill, header, tagsCollectionId, onManageTa
         render={({ field }) => (
           <View style={{ gap: theme.spacing.xs }}>
             <Text variant="caption" color="secondary">
-              Condition
+              {t('form.condition')}
             </Text>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.sm }} accessibilityRole="radiogroup" accessibilityLabel="Condition">
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.sm }} accessibilityRole="radiogroup" accessibilityLabel={t('form.condition')}>
               {CONDITION_GRADES.map(grade => (
                 <Chip
                   key={grade.value}
-                  label={grade.label}
+                  label={conditionLabel(grade.value)}
                   selected={field.value === grade.value}
                   onPress={() => field.onChange(grade.value)}
                 />
@@ -253,7 +263,7 @@ function ItemForm({ defaultValues, prefill, header, tagsCollectionId, onManageTa
         name="estimatedValue"
         render={({ field }) => (
           <TextField
-            label="Estimated value (USD, optional)"
+            label={t('form.estimatedValue')}
             placeholder="0.00"
             keyboardType="decimal-pad"
             value={field.value}
@@ -269,8 +279,8 @@ function ItemForm({ defaultValues, prefill, header, tagsCollectionId, onManageTa
         name="notes"
         render={({ field }) => (
           <TextField
-            label="Notes (optional)"
-            placeholder="Edition, flaws, where you found it…"
+            label={t('form.notes')}
+            placeholder={t('form.notesPlaceholder')}
             multiline
             textAlignVertical="top"
             style={{ minHeight: 96 }}
@@ -288,13 +298,13 @@ function ItemForm({ defaultValues, prefill, header, tagsCollectionId, onManageTa
         render={({ field }) => (
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing.md }}>
             <View style={{ flex: 1, gap: theme.spacing.xxs }}>
-              <Text>Open to trade</Text>
+              <Text>{t('openToTrade')}</Text>
               <Text variant="caption" color="secondary">
-                Other collectors can see this item and propose trades for it.
+                {t('form.openToTradeHint')}
               </Text>
             </View>
             <Switch
-              accessibilityLabel="Open to trade"
+              accessibilityLabel={t('openToTrade')}
               value={field.value}
               onValueChange={field.onChange}
               trackColor={{ true: theme.colors.brand, false: theme.colors.border }}
@@ -311,14 +321,26 @@ function ItemForm({ defaultValues, prefill, header, tagsCollectionId, onManageTa
 
 function ScanResultBanner({ prefill }: { prefill: ItemPrefill }) {
   const theme = useTheme();
+  const { t } = useTranslation('items');
+  const barcode = prefill.barcode ?? '';
   const matched = !!prefill.catalogItemId;
+  if (prefill.lookupSkipped) {
+    return (
+      <Card style={{ gap: theme.spacing.xxs, borderColor: theme.colors.warning }}>
+        <Text style={{ fontWeight: theme.typography.weights.bold }}>{t('scanResult.skippedTitle')}</Text>
+        <Text variant="caption" color="secondary">
+          {t('scanResult.skippedBody', { barcode })}
+        </Text>
+      </Card>
+    );
+  }
   return (
     <Card style={{ gap: theme.spacing.xxs, borderColor: matched ? theme.colors.success : theme.colors.warning }}>
-      <Text style={{ fontWeight: theme.typography.weights.bold }}>{matched ? 'Found in the catalog' : 'No catalog match'}</Text>
+      <Text style={{ fontWeight: theme.typography.weights.bold }}>
+        {matched ? t('scanResult.matchedTitle') : t('scanResult.unmatchedTitle')}
+      </Text>
       <Text variant="caption" color="secondary">
-        {matched
-          ? `Barcode ${prefill.barcode} — we've filled in what we know. Pick a condition to finish.`
-          : `We don't know barcode ${prefill.barcode} yet. Fill in the details yourself.`}
+        {matched ? t('scanResult.matchedBody', { barcode }) : t('scanResult.unmatchedBody', { barcode })}
       </Text>
     </Card>
   );

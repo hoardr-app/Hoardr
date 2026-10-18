@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Alert, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Button, Card, EmptyState, ErrorState, ReorderableList, Skeleton, Text, TextField, moveItem } from '@shared/components';
 import { useTheme } from '@shared/theme/ThemeProvider';
@@ -61,12 +62,16 @@ function AddField({
 /** Shows text; tapping it switches to an inline input. */
 function EditableLabel({
   text,
-  a11yName,
+  renameLabel,
+  inputLabel,
   variant = 'body',
   onSave,
 }: {
   text: string;
-  a11yName: string;
+  /** Spoken label of the tappable text, e.g. "Rename category Rarity". */
+  renameLabel: string;
+  /** Spoken label of the input while editing. */
+  inputLabel: string;
   variant?: 'body' | 'title';
   onSave: (next: string) => void;
 }) {
@@ -75,7 +80,7 @@ function EditableLabel({
 
   if (draft === null) {
     return (
-      <Pressable accessibilityRole="button" accessibilityLabel={`Rename ${a11yName} ${text}`} onPress={() => setDraft(text)} hitSlop={theme.spacing.xs}>
+      <Pressable accessibilityRole="button" accessibilityLabel={renameLabel} onPress={() => setDraft(text)} hitSlop={theme.spacing.xs}>
         <Text variant={variant} numberOfLines={1}>
           {text}
         </Text>
@@ -90,7 +95,7 @@ function EditableLabel({
   return (
     <TextInput
       autoFocus
-      accessibilityLabel={`New name for ${a11yName} ${text}`}
+      accessibilityLabel={inputLabel}
       value={draft}
       onChangeText={setDraft}
       onSubmitEditing={commit}
@@ -109,6 +114,7 @@ function EditableLabel({
 
 function CategoryCard({ collectionId, category, onDragActiveChange }: { collectionId: string; category: TagCategory; onDragActiveChange: (active: boolean) => void }) {
   const theme = useTheme();
+  const { t } = useTranslation(['tags', 'common']);
   const renameCategory = useRenameTagCategory(collectionId);
   const deleteCategory = useDeleteTagCategory(collectionId);
   const createValue = useCreateTagValue(collectionId);
@@ -120,16 +126,20 @@ function CategoryCard({ collectionId, category, onDragActiveChange }: { collecti
   const firstError = [renameCategory, deleteCategory, renameValue, deleteValue, reorder].find(m => m.isError)?.error;
 
   const confirmDeleteCategory = () =>
-    Alert.alert(`Delete “${category.name}”?`, 'Its values are removed from every item in this collection.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => deleteCategory.mutate(category.id) },
+    Alert.alert(t('manage.deleteCategoryTitle', { name: category.name }), t('manage.deleteCategoryBody'), [
+      { text: t('common:actions.cancel'), style: 'cancel' },
+      { text: t('common:actions.delete'), style: 'destructive', onPress: () => deleteCategory.mutate(category.id) },
     ]);
 
   const confirmDeleteValue = (value: TagValue) =>
-    Alert.alert(`Delete “${value.label}”?`, `Items tagged “${value.label}” will no longer have a ${category.name}.`, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => deleteValue.mutate({ categoryId: category.id, valueId: value.id }) },
-    ]);
+    Alert.alert(
+      t('manage.deleteValueTitle', { label: value.label }),
+      t('manage.deleteValueBody', { label: value.label, category: category.name }),
+      [
+        { text: t('common:actions.cancel'), style: 'cancel' },
+        { text: t('common:actions.delete'), style: 'destructive', onPress: () => deleteValue.mutate({ categoryId: category.id, valueId: value.id }) },
+      ],
+    );
 
   return (
     <Card style={{ gap: theme.spacing.md }}>
@@ -137,19 +147,20 @@ function CategoryCard({ collectionId, category, onDragActiveChange }: { collecti
         <View style={{ flex: 1 }}>
           <EditableLabel
             text={category.name}
-            a11yName="category"
+            renameLabel={t('manage.renameCategory', { name: category.name })}
+            inputLabel={t('manage.newCategoryName', { name: category.name })}
             variant="title"
             onSave={name => renameCategory.mutate({ categoryId: category.id, name })}
           />
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel={`Delete category ${category.name}`} onPress={confirmDeleteCategory} hitSlop={theme.spacing.sm}>
-          <Text color="danger">Delete</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('manage.deleteCategoryA11y', { name: category.name })} onPress={confirmDeleteCategory} hitSlop={theme.spacing.sm}>
+          <Text color="danger">{t('common:actions.delete')}</Text>
         </Pressable>
       </View>
 
       {values.length > 1 ? (
         <Text variant="caption" color="secondary">
-          Drag ≡ to set the order — sorting by {category.name} follows it (top first).
+          {t('manage.dragHint', { category: category.name })}
         </Text>
       ) : null}
 
@@ -167,13 +178,14 @@ function CategoryCard({ collectionId, category, onDragActiveChange }: { collecti
             <View style={{ flex: 1 }}>
               <EditableLabel
                 text={value.label}
-                a11yName={`${category.name} value`}
+                renameLabel={t('manage.renameValue', { category: category.name, label: value.label })}
+                inputLabel={t('manage.newValueName', { category: category.name, label: value.label })}
                 onSave={label => renameValue.mutate({ categoryId: category.id, valueId: value.id, label })}
               />
             </View>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`Delete ${value.label}`}
+              accessibilityLabel={t('manage.deleteValueA11y', { label: value.label })}
               onPress={() => confirmDeleteValue(value)}
               hitSlop={theme.spacing.sm}
               style={{ paddingHorizontal: theme.spacing.sm }}>
@@ -184,9 +196,11 @@ function CategoryCard({ collectionId, category, onDragActiveChange }: { collecti
       />
 
       <AddField
-        label={`Add a ${category.name} value`}
-        placeholder={values.length ? `e.g. ${values[values.length - 1].label}` : 'e.g. Rare'}
-        buttonLabel="Add"
+        label={t('manage.addValue', { category: category.name })}
+        placeholder={
+          values.length ? t('manage.valuePlaceholder', { example: values[values.length - 1].label }) : t('manage.valuePlaceholderEmpty')
+        }
+        buttonLabel={t('common:actions.add')}
         pending={createValue.isPending}
         error={createValue.isError ? apiErrorMessage(createValue.error) : null}
         onAdd={(label, clear) => createValue.mutate({ categoryId: category.id, label }, { onSuccess: clear })}
@@ -203,6 +217,7 @@ function CategoryCard({ collectionId, category, onDragActiveChange }: { collecti
 
 export function TagCategoriesScreen({ route }: Props) {
   const theme = useTheme();
+  const { t } = useTranslation(['tags', 'common']);
   const { collectionId } = route.params;
   const categories = useTagCategories(collectionId);
   const createCategory = useCreateTagCategory(collectionId);
@@ -214,15 +229,12 @@ export function TagCategoriesScreen({ route }: Props) {
 
   return (
     <ScrollView scrollEnabled={!dragging} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: theme.spacing.lg, gap: theme.spacing.lg }}>
-      <Text color="secondary">
-        Tag categories describe items in this collection — e.g. “Pokémon” or “Rarity”. Each item gets one value per category, and you
-        can group, sort, and filter by them.
-      </Text>
+      <Text color="secondary">{t('manage.intro')}</Text>
 
       <AddField
-        label="New category"
-        placeholder="e.g. Rarity"
-        buttonLabel="Add"
+        label={t('manage.newCategory')}
+        placeholder={t('manage.newCategoryPlaceholder')}
+        buttonLabel={t('common:actions.add')}
         pending={createCategory.isPending}
         error={createCategory.isError ? apiErrorMessage(createCategory.error) : null}
         onAdd={(name, clear) => createCategory.mutate(name, { onSuccess: clear })}
@@ -231,7 +243,7 @@ export function TagCategoriesScreen({ route }: Props) {
       {categories.isPending ? (
         <Skeleton height={160} radius={theme.radii.lg} />
       ) : categories.data.length === 0 ? (
-        <EmptyState title="No categories yet" message="Add one above, then give it values." />
+        <EmptyState title={t('manage.emptyTitle')} message={t('manage.emptyMessage')} />
       ) : (
         categories.data.map(category => (
           <CategoryCard key={category.id} collectionId={collectionId} category={category} onDragActiveChange={setDragging} />

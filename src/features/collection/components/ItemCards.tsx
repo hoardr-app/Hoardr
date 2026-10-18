@@ -1,5 +1,7 @@
 import React from 'react';
 import { Pressable, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import { i18n } from '@shared/i18n';
 import { Badge, Card, Text } from '@shared/components';
 import { useTheme } from '@shared/theme/ThemeProvider';
 import { formatCurrency } from '@shared/utils/format';
@@ -19,8 +21,8 @@ function a11yLabel(item: Item, tagLabels: string[]) {
     item.title,
     ...tagLabels,
     conditionLabel(item.conditionGrade),
-    item.estimatedValue != null ? `worth about ${formatCurrency(item.estimatedValue)}` : null,
-    item.isOpenToTrade ? 'open to trade' : null,
+    item.estimatedValue != null ? i18n.t('items:card.worthAbout', { value: formatCurrency(item.estimatedValue) }) : null,
+    item.isOpenToTrade ? i18n.t('items:card.openToTrade') : null,
   ]
     .filter(Boolean)
     .join(', ');
@@ -28,6 +30,7 @@ function a11yLabel(item: Item, tagLabels: string[]) {
 
 export function ItemListRow({ item, onPress, tagLabels = [] }: Props) {
   const theme = useTheme();
+  const { t } = useTranslation('items');
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={a11yLabel(item, tagLabels)} onPress={onPress}>
       {({ pressed }) => (
@@ -42,7 +45,7 @@ export function ItemListRow({ item, onPress, tagLabels = [] }: Props) {
                 <Badge key={label} label={label} tone="brand" />
               ))}
               <Badge label={conditionLabel(item.conditionGrade)} />
-              {item.isOpenToTrade ? <Badge label="Open to trade" tone="success" /> : null}
+              {item.isOpenToTrade ? <Badge label={t('openToTrade')} tone="success" /> : null}
             </View>
           </View>
           {item.estimatedValue != null ? <Text color="brand">{formatCurrency(item.estimatedValue)}</Text> : null}
@@ -54,6 +57,7 @@ export function ItemListRow({ item, onPress, tagLabels = [] }: Props) {
 
 export function ItemGridTile({ item, onPress, tagLabels = [] }: Props) {
   const theme = useTheme();
+  const { t } = useTranslation('items');
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={a11yLabel(item, tagLabels)} onPress={onPress} style={{ width: '48%' }}>
       {({ pressed }) => (
@@ -75,7 +79,7 @@ export function ItemGridTile({ item, onPress, tagLabels = [] }: Props) {
             </Text>
             {item.isOpenToTrade ? (
               <Text variant="caption" color="success">
-                Trade
+                {t('card.trade')}
               </Text>
             ) : null}
           </View>

@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { Animated, PanResponder, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { useTheme } from '@shared/theme/ThemeProvider';
 import { Text } from './Text';
 
@@ -120,6 +121,7 @@ type RowProps = {
 
 function Row({ index, label, count, rowHeight, dragging, offset, dragY, onStart, onMove, onEnd, onMoveBy, children }: RowProps) {
   const theme = useTheme();
+  const { t } = useTranslation('common');
   const handlers = useRef({ onStart, onMove, onEnd });
   handlers.current = { onStart, onMove, onEnd };
 
@@ -139,14 +141,14 @@ function Row({ index, label, count, rowHeight, dragging, offset, dragY, onStart,
   );
 
   const actions = [
-    ...(index > 0 ? [{ name: 'moveUp', label: 'Move up' }] : []),
-    ...(index < count - 1 ? [{ name: 'moveDown', label: 'Move down' }] : []),
+    ...(index > 0 ? [{ name: 'moveUp', label: t('reorder.moveUp') }] : []),
+    ...(index < count - 1 ? [{ name: 'moveDown', label: t('reorder.moveDown') }] : []),
   ];
 
   return (
     <Animated.View
       accessible
-      accessibilityLabel={`${label}, position ${index + 1} of ${count}`}
+      accessibilityLabel={t('reorder.rowLabel', { label, position: index + 1, count })}
       accessibilityActions={actions}
       onAccessibilityAction={e => onMoveBy(e.nativeEvent.actionName === 'moveUp' ? -1 : 1)}
       style={{

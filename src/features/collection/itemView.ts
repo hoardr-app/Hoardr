@@ -1,3 +1,4 @@
+import { i18n } from '@shared/i18n';
 import type { Item } from './api';
 import { CONDITION_GRADES } from './conditionGrades';
 import type { TagCategory } from './tagsApi';
@@ -24,12 +25,12 @@ export const DEFAULT_VIEW_OPTIONS: ViewOptions = { groupBy: null, sortBy: 'newes
 
 export type ItemSection = { key: string; title: string | null; data: Item[] };
 
-export const BUILT_IN_SORT_LABELS: Record<BuiltInSort, string> = {
-  newest: 'Date added',
-  name: 'Name',
-  value: 'Value',
-  condition: 'Condition',
-};
+export const BUILT_IN_SORTS: readonly BuiltInSort[] = ['newest', 'name', 'value', 'condition'];
+
+/** Display name of a built-in sort field, e.g. "Date added" (looked up when called, so it's in the current language). */
+export function builtInSortLabel(sort: BuiltInSort): string {
+  return i18n.t(`collections:view.sortFields.${sort}`);
+}
 
 export function tagSortKey(categoryId: string): SortKey {
   return `tag:${categoryId}`;
@@ -131,7 +132,7 @@ export function applyView(items: Item[], categories: TagCategory[], rawOptions: 
     }));
   sections.push({
     key: 'untagged',
-    title: `No ${groupCategory.name}`,
+    title: i18n.t('collections:view.untagged', { category: groupCategory.name }),
     data: visible.filter(item => tagValueId(item, groupCategory.id) === undefined),
   });
   return sections.filter(s => s.data.length > 0);

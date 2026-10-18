@@ -1,3 +1,5 @@
+import { i18n } from '@shared/i18n';
+
 // Matches the API's error envelope: { error: { code, message, details? } }
 // (see ARCHITECTURE.md §8 API Design, and mock-server/openapi.yaml Error schema).
 
@@ -12,7 +14,7 @@ function isApiErrorBody(value: unknown): value is ApiErrorBody {
   );
 }
 
-export function apiErrorMessage(error: unknown, fallback = 'Something went wrong. Please try again.'): string {
+export function apiErrorMessage(error: unknown, fallback: string = i18n.t('common:errors.generic')): string {
   if (isApiErrorBody(error)) return error.error.message;
   if (error instanceof Error) return error.message;
   return fallback;

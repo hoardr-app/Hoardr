@@ -1,20 +1,24 @@
-import { Platform } from 'react-native';
 import {
   GoogleSignin,
   isErrorWithCode,
   isSuccessResponse,
   statusCodes,
 } from '@react-native-google-signin/google-signin';
-import { appleAuth } from '@invertase/react-native-apple-authentication';
 import type { components } from '@shared/api/generated/schema';
 import { env } from '@shared/config/env';
+import { i18n } from '@shared/i18n';
 
-// Native provider sign-in: each function opens the provider's own UI and
-// returns the identity token it issues, which the backend verifies (POST
+// Native provider sign-in: opens the provider's own UI and returns the
+// identity token it issues, which the backend verifies (POST
 // /auth/oauth/{provider}). Returns null when the user cancels — that's not
 // an error worth showing.
+//
+// Only Google for now. Sign in with Apple was removed until it's needed (the
+// API contract still accepts `apple`); note Apple requires offering it on iOS
+// whenever another social login is offered, so it must return before an iOS
+// release.
 
-export type OAuthProvider = components['schemas']['OAuthProvider'];
+export type OAuthProvider = Extract<components['schemas']['OAuthProvider'], 'google'>;
 
 export type ProviderCredential = {
   idToken: string;
@@ -25,7 +29,7 @@ let googleConfigured = false;
 
 function ensureGoogleConfigured() {
   if (!env.googleWebClientId) {
-    throw new Error("Google sign-in isn't configured for this build yet (GOOGLE_WEB_CLIENT_ID is not set).");
+    throw new Error(i18n.t('auth:googleErrors.notConfigured'));
   }
   if (!googleConfigured) {
     GoogleSignin.configure({
@@ -45,7 +49,7 @@ async function getGoogleCredential(): Promise<ProviderCredential | null> {
       return null;
     }
     if (!response.data.idToken) {
-      throw new Error('Google did not return an identity token. Check the configured web client ID.');
+      throw new Error(i18n.t('auth:googleErrors.noIdToken'));
     }
     return { idToken: response.data.idToken, displayName: response.data.user.name };
   } catch (error) {
@@ -54,39 +58,15 @@ async function getGoogleCredential(): Promise<ProviderCredential | null> {
         return null;
       }
       if (error.code === statusCodes.PLAY_SERVICES_NOT_AVAILABLE) {
-        throw new Error('Google Play Services is unavailable or out of date on this device.');
+        throw new Error(i18n.t('auth:googleErrors.noPlayServices'));
       }
     }
     throw error;
   }
 }
 
-/** Sign in with Apple is iOS-only here; Apple's Android flow is web-based and not worth it for v1. */
-export function isAppleSignInAvailable(): boolean {
-  return Platform.OS === 'ios' && appleAuth.isSupported;
-}
-
-async function getAppleCredential(): Promise<ProviderCredential | null> {
-  try {
-    const response = await appleAuth.performRequest({
-      requestedOperation: appleAuth.Operation.LOGIN,
-      requestedScopes: [appleAuth.Scope.FULL_NAME, appleAuth.Scope.EMAIL],
-    });
-    if (!response.identityToken) {
-      throw new Error('Apple did not return an identity token.');
-    }
-    const name = [response.fullName?.givenName, response.fullName?.familyName].filter(Boolean).join(' ');
-    return { idToken: response.identityToken, displayName: name || null };
-  } catch (error) {
-    if ((error as { code?: string }).code === appleAuth.Error.CANCELED) {
-      return null;
-    }
-    throw error;
-  }
-}
-
-export function getProviderCredential(provider: OAuthProvider): Promise<ProviderCredential | null> {
-  return provider === 'google' ? getGoogleCredential() : getAppleCredential();
+export function getProviderCredential(_provider: OAuthProvider): Promise<ProviderCredential | null> {
+  return getGoogleCredential();
 }
 
 /** Best-effort: clears the provider's cached account so the next sign-in shows the account picker. */

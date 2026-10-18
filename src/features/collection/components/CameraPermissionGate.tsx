@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AppState, Linking, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { useIsFocused } from '@react-navigation/native';
 import { useCameraPermission } from 'react-native-vision-camera';
 import { Button, Text } from '@shared/components';
@@ -28,6 +29,7 @@ type Props = {
 
 export function CameraPermissionGate({ reason, children, fallback }: Props) {
   const theme = useTheme();
+  const { t } = useTranslation('items');
   const { hasPermission, canRequestPermission, requestPermission } = useCameraPermission();
 
   if (hasPermission) {
@@ -37,17 +39,17 @@ export function CameraPermissionGate({ reason, children, fallback }: Props) {
   return (
     <View style={{ flex: 1, justifyContent: 'center', padding: theme.spacing.xl, gap: theme.spacing.lg }}>
       <Text variant="title" style={{ color: '#fff' }}>
-        Camera access needed
+        {t('camera.accessNeeded')}
       </Text>
       <Text style={{ color: '#ddd' }}>{reason}</Text>
       {canRequestPermission ? (
-        <Button label="Allow camera" onPress={() => void requestPermission()} />
+        <Button label={t('camera.allow')} onPress={() => void requestPermission()} />
       ) : (
         <>
           <Text variant="caption" style={{ color: '#ddd' }}>
-            Camera access was turned off for Hoardr. You can turn it back on in Settings.
+            {t('camera.deniedBody')}
           </Text>
-          <Button label="Open Settings" onPress={() => void Linking.openSettings()} />
+          <Button label={t('camera.openSettings')} onPress={() => void Linking.openSettings()} />
         </>
       )}
       {fallback}

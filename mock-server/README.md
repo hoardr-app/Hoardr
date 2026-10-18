@@ -20,6 +20,8 @@ Demo barcodes the catalog knows (also printed on startup): `0045496590741` (Zeld
 
 Google/Apple sign-in (`POST /auth/oauth/{provider}`): the mock does **not** verify identity tokens — it just reads the JWT claims (if any) to map the same account to the same mock user. The real backend must verify them against Google's/Apple's JWKS.
 
+Client ids (offline writes): the create endpoints for collections, items, tag categories and tag values accept an optional client-generated UUID `id`. Repeating a create with an id that already exists for the same user returns the existing resource (200) instead of creating a duplicate — the app relies on this to retry safely after a lost response. An id owned by someone else is a 409 `id_conflict`.
+
 Photos: `/mock-s3/*` (outside `/api/v1`) stands in for S3/R2 + CDN. `POST /items/{id}/photos/upload-url` hands out a pre-signed-style URL there; the app PUTs the JPEG straight to it, then attaches the key. Uploaded photos are held in memory and go `pending` → `approved` after ~3s to simulate the async moderation worker.
 
 From the React Native app:

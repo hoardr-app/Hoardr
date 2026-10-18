@@ -1,12 +1,14 @@
 import React, { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Camera, useCameraDevice } from 'react-native-vision-camera';
 import { useBarcodeScannerOutput, type Barcode, type TargetBarcodeFormat } from 'react-native-vision-camera-barcode-scanner';
 import { Button, Card, Text, TextField } from '@shared/components';
 import { useTheme } from '@shared/theme/ThemeProvider';
 import { apiErrorMessage } from '@shared/api/errors';
+import { onlineManager } from '@tanstack/react-query';
 import type { RootStackParamList } from '@app/navigation/RootNavigator';
 import { useScanBarcode } from '../api';
 import { CameraPermissionGate, useIsCameraActive } from '../components/CameraPermissionGate';
@@ -20,6 +22,7 @@ const PRODUCT_BARCODE_FORMATS: TargetBarcodeFormat[] = ['ean-13', 'ean-8', 'upc-
 export function BarcodeScannerScreen({ navigation, route }: Props) {
   const { collectionId } = route.params;
   const theme = useTheme();
+  const { t } = useTranslation(['items', 'common']);
   const insets = useSafeAreaInsets();
   const scan = useScanBarcode();
   const [manualCode, setManualCode] = useState('');
@@ -31,6 +34,12 @@ export function BarcodeScannerScreen({ navigation, route }: Props) {
     (barcode: string) => {
       if (lookupStarted.current) return;
       lookupStarted.current = true;
+      // The catalog lives on the server. Offline, keep the barcode and let the
+      // user fill in the details — the item itself saves fine offline.
+      if (!onlineManager.isOnline()) {
+        navigation.replace('ItemForm', { collectionId, prefill: { barcode, lookupSkipped: true } });
+        return;
+      }
       scan.mutate(barcode, {
         onSuccess: match =>
           navigation.replace('ItemForm', {
@@ -58,26 +67,26 @@ export function BarcodeScannerScreen({ navigation, route }: Props) {
   const manualEntry = (
     <Card style={{ gap: theme.spacing.sm }}>
       <TextField
-        label="Or type the barcode"
+        label={t('scanner.manualLabel')}
         keyboardType="number-pad"
         value={manualCode}
         onChangeText={setManualCode}
         onSubmitEditing={() => manualCode.trim() && lookUp(manualCode.trim())}
         returnKeyType="search"
       />
-      <Button label="Look up" variant="secondary" disabled={!manualCode.trim() || scan.isPending} onPress={() => lookUp(manualCode.trim())} />
+      <Button label={t('scanner.lookUp')} variant="secondary" disabled={!manualCode.trim() || scan.isPending} onPress={() => lookUp(manualCode.trim())} />
     </Card>
   );
 
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }}>
-      <CameraPermissionGate reason="Hoardr uses the camera to scan barcodes and fill in item details for you." fallback={manualEntry}>
+      <CameraPermissionGate reason={t('scanner.reason')} fallback={manualEntry}>
         <ScannerCamera onBarcodeScanned={onBarcodeScanned} paused={scan.isPending} />
         <View style={[StyleSheet.absoluteFill, { justifyContent: 'flex-end', padding: theme.spacing.lg, paddingBottom: insets.bottom + theme.spacing.lg, gap: theme.spacing.md }]} pointerEvents="box-none">
           {scan.isPending ? (
             <Card style={{ flexDirection: 'row', gap: theme.spacing.md, alignItems: 'center' }} accessibilityLiveRegion="polite">
               <ActivityIndicator />
-              <Text>Looking up {scan.variables}…</Text>
+              <Text>{t('scanner.lookingUp', { barcode: scan.variables })}</Text>
             </Card>
           ) : null}
           {scan.isError ? (
@@ -91,11 +100,11 @@ export function BarcodeScannerScreen({ navigation, route }: Props) {
 
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Close scanner"
+        accessibilityLabel={t('scanner.close')}
         onPress={() => navigation.goBack()}
         hitSlop={theme.spacing.md}
         style={{ position: 'absolute', top: insets.top + theme.spacing.md, left: theme.spacing.lg, padding: theme.spacing.sm, borderRadius: theme.radii.pill, backgroundColor: 'rgba(0,0,0,0.5)' }}>
-        <Text style={{ color: '#fff', fontWeight: theme.typography.weights.bold }}>Close</Text>
+        <Text style={{ color: '#fff', fontWeight: theme.typography.weights.bold }}>{t('common:actions.close')}</Text>
       </Pressable>
     </View>
   );
@@ -103,6 +112,7 @@ export function BarcodeScannerScreen({ navigation, route }: Props) {
 
 function ScannerCamera({ onBarcodeScanned, paused }: { onBarcodeScanned: (barcodes: Barcode[]) => void; paused: boolean }) {
   const theme = useTheme();
+  const { t } = useTranslation(['items', 'common']);
   const insets = useSafeAreaInsets();
   const device = useCameraDevice('back');
   const isActive = useIsCameraActive() && !paused;
@@ -117,7 +127,7 @@ function ScannerCamera({ onBarcodeScanned, paused }: { onBarcodeScanned: (barcod
   if (!device) {
     return (
       <View style={{ paddingTop: insets.top + theme.spacing.xxxl * 1.5, paddingHorizontal: theme.spacing.lg }}>
-        <Text style={{ color: '#fff' }}>No camera found on this device — enter the barcode below instead.</Text>
+        <Text style={{ color: '#fff' }}>{t('scanner.noCamera')}</Text>
       </View>
     );
   }
@@ -127,7 +137,7 @@ function ScannerCamera({ onBarcodeScanned, paused }: { onBarcodeScanned: (barcod
       <Camera style={StyleSheet.absoluteFill} device={device} isActive={isActive} outputs={[scannerOutput]} onError={e => setCameraError(e.message)} />
       <View style={[StyleSheet.absoluteFill, { alignItems: 'center', paddingTop: insets.top + theme.spacing.xxxl * 2 }]} pointerEvents="none">
         <View style={{ width: '80%', aspectRatio: 2, borderWidth: 2, borderColor: '#fff', borderRadius: theme.radii.lg }} />
-        <Text style={{ color: '#fff', marginTop: theme.spacing.md }}>{cameraError ?? 'Point the camera at a barcode'}</Text>
+        <Text style={{ color: '#fff', marginTop: theme.spacing.md }}>{cameraError ?? t('scanner.aim')}</Text>
       </View>
     </>
   );

@@ -1,11 +1,14 @@
 import React from 'react';
 import { Modal, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTranslation } from 'react-i18next';
 import { Button, Chip, Text } from '@shared/components';
 import { useTheme } from '@shared/theme/ThemeProvider';
+import { i18n } from '@shared/i18n';
 import {
-  BUILT_IN_SORT_LABELS,
+  BUILT_IN_SORTS,
   DEFAULT_VIEW_OPTIONS,
+  builtInSortLabel,
   tagSortKey,
   type BuiltInSort,
   type SortDirection,
@@ -19,17 +22,19 @@ export function directionLabels(sortBy: SortKey, categories: TagCategory[]): Rec
   if (sortBy.startsWith('tag:')) {
     const values = [...(categories.find(c => `tag:${c.id}` === sortBy)?.values ?? [])].sort((a, b) => a.position - b.position);
     return {
-      asc: values.length ? `${values[0].label} first` : 'Ascending',
-      desc: values.length ? `${values[values.length - 1].label} first` : 'Descending',
+      asc: values.length
+        ? i18n.t('collections:view.directions.tagFirst', { label: values[0].label })
+        : i18n.t('collections:view.directions.ascending'),
+      desc: values.length
+        ? i18n.t('collections:view.directions.tagFirst', { label: values[values.length - 1].label })
+        : i18n.t('collections:view.directions.descending'),
     };
   }
-  const labels: Record<BuiltInSort, Record<SortDirection, string>> = {
-    newest: { desc: 'Newest first', asc: 'Oldest first' },
-    name: { asc: 'A → Z', desc: 'Z → A' },
-    value: { desc: 'Highest first', asc: 'Lowest first' },
-    condition: { asc: 'Best first', desc: 'Worst first' },
+  const field = sortBy as BuiltInSort;
+  return {
+    asc: i18n.t(`collections:view.directions.${field}.asc`),
+    desc: i18n.t(`collections:view.directions.${field}.desc`),
   };
-  return labels[sortBy as BuiltInSort];
 }
 
 // Sensible starting direction when switching field: rarest/most valuable/newest first.
@@ -60,7 +65,8 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 function NoCategoriesHint() {
-  return <Text color="secondary">Add tag categories like “Pokémon” or “Rarity” to this collection to group, sort and filter by them.</Text>;
+  const { t } = useTranslation(['collections', 'common']);
+  return <Text color="secondary">{t('view.noCategories')}</Text>;
 }
 
 function ChipRow({ label, children }: { label: string; children: React.ReactNode }) {
@@ -75,13 +81,14 @@ function ChipRow({ label, children }: { label: string; children: React.ReactNode
 
 export function ViewOptionsSheet({ section, onClose, categories, options, onChange, onManageTags }: Props) {
   const theme = useTheme();
+  const { t } = useTranslation(['collections', 'common']);
   const insets = useSafeAreaInsets();
   const set = (patch: Partial<ViewOptions>) => onChange({ ...options, ...patch });
 
   const sortFields: { key: SortKey; label: string; direction: SortDirection }[] = [
-    ...(Object.keys(BUILT_IN_SORT_LABELS) as BuiltInSort[]).map(key => ({
+    ...BUILT_IN_SORTS.map(key => ({
       key: key as SortKey,
-      label: BUILT_IN_SORT_LABELS[key],
+      label: builtInSortLabel(key),
       direction: DEFAULT_DIRECTION[key],
     })),
     // Tags default to the end of the user's order first (e.g. "EX first" = rarest first).
@@ -97,7 +104,7 @@ export function ViewOptionsSheet({ section, onClose, categories, options, onChan
 
   return (
     <Modal visible={section !== null} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)' }} onPress={onClose} accessibilityLabel="Close view options" accessibilityRole="button" />
+      <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)' }} onPress={onClose} accessibilityLabel={t('view.close')} accessibilityRole="button" />
       <View
         style={{
           maxHeight: '80%',
@@ -108,9 +115,9 @@ export function ViewOptionsSheet({ section, onClose, categories, options, onChan
         }}>
         <ScrollView contentContainerStyle={{ padding: theme.spacing.lg, gap: theme.spacing.xl }}>
           {section === 'group' ? (
-          <Section title="Group by">
-            <ChipRow label="Group by">
-              <Chip label="None" selected={options.groupBy === null} onPress={() => set({ groupBy: null })} />
+          <Section title={t('view.groupBy')}>
+            <ChipRow label={t('view.groupBy')}>
+              <Chip label={t('view.none')} selected={options.groupBy === null} onPress={() => set({ groupBy: null })} />
               {categories.map(c => (
                 <Chip key={c.id} label={c.name} selected={options.groupBy === c.id} onPress={() => set({ groupBy: c.id })} />
               ))}
@@ -120,8 +127,8 @@ export function ViewOptionsSheet({ section, onClose, categories, options, onChan
           ) : null}
 
           {section === 'sort' ? (
-          <Section title="Sort by">
-            <ChipRow label="Sort by">
+          <Section title={t('view.sortBy')}>
+            <ChipRow label={t('view.sortBy')}>
               {sortFields.map(f => (
                 <Chip
                   key={f.key}
@@ -131,7 +138,7 @@ export function ViewOptionsSheet({ section, onClose, categories, options, onChan
                 />
               ))}
             </ChipRow>
-            <ChipRow label="Sort direction">
+            <ChipRow label={t('view.sortDirection')}>
               {(['asc', 'desc'] as const).map(d => (
                 <Chip key={d} label={directions[d]} selected={options.sortDirection === d} onPress={() => set({ sortDirection: d })} />
               ))}
@@ -141,7 +148,7 @@ export function ViewOptionsSheet({ section, onClose, categories, options, onChan
 
           {section === 'filter' ? (
           categories.length ? (
-            <Section title="Filter">
+            <Section title={t('view.filter')}>
               {categories.map(c =>
                 c.values.length ? (
                   <View key={c.id} style={{ gap: theme.spacing.xs }}>
@@ -156,7 +163,7 @@ export function ViewOptionsSheet({ section, onClose, categories, options, onChan
                             key={v.id}
                             label={v.label}
                             accessibilityRole="checkbox"
-                            accessibilityLabel={`${c.name}: ${v.label}`}
+                            accessibilityLabel={t('view.filterValueLabel', { category: c.name, value: v.label })}
                             selected={(options.filters[c.id] ?? []).includes(v.id)}
                             onPress={() => toggleFilter(c.id, v.id)}
                           />
@@ -167,7 +174,7 @@ export function ViewOptionsSheet({ section, onClose, categories, options, onChan
               )}
             </Section>
           ) : (
-            <Section title="Filter">
+            <Section title={t('view.filter')}>
               <NoCategoriesHint />
             </Section>
           )
@@ -176,7 +183,7 @@ export function ViewOptionsSheet({ section, onClose, categories, options, onChan
           <View style={{ flexDirection: 'row', gap: theme.spacing.md }}>
             <View style={{ flex: 1 }}>
               <Button
-                label="Reset"
+                label={t('common:actions.reset')}
                 variant="secondary"
                 onPress={() =>
                   set(
@@ -190,12 +197,12 @@ export function ViewOptionsSheet({ section, onClose, categories, options, onChan
               />
             </View>
             <View style={{ flex: 1 }}>
-              <Button label="Done" onPress={onClose} />
+              <Button label={t('common:actions.done')} onPress={onClose} />
             </View>
           </View>
           {categories.length === 0 ? (
             <Button
-              label="Set up tags"
+              label={t('view.setUpTags')}
               variant="secondary"
               onPress={() => {
                 onClose();

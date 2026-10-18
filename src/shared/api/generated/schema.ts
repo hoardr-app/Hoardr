@@ -386,7 +386,23 @@ export interface components {
         TagCategoryNameRequest: {
             name: string;
         };
+        CreateTagCategoryRequest: {
+            /**
+             * Format: uuid
+             * @description Optional client-generated id (UUID). Lets the app create things offline and reference them before the server has seen them, and makes the request idempotent: repeating a create with the same id returns the existing resource (200) instead of a duplicate.
+             */
+            id?: string;
+            name: string;
+        };
         TagValueLabelRequest: {
+            label: string;
+        };
+        CreateTagValueRequest: {
+            /**
+             * Format: uuid
+             * @description Optional client-generated id (UUID). Lets the app create things offline and reference them before the server has seen them, and makes the request idempotent: repeating a create with the same id returns the existing resource (200) instead of a duplicate.
+             */
+            id?: string;
             label: string;
         };
         TagValueOrderRequest: {
@@ -398,6 +414,14 @@ export interface components {
             valueId: string;
         };
         CollectionNameRequest: {
+            name: string;
+        };
+        CreateCollectionRequest: {
+            /**
+             * Format: uuid
+             * @description Optional client-generated id (UUID). Lets the app create things offline and reference them before the server has seen them, and makes the request idempotent: repeating a create with the same id returns the existing resource (200) instead of a duplicate.
+             */
+            id?: string;
             name: string;
         };
         /** @enum {string} */
@@ -428,6 +452,11 @@ export interface components {
             moderationStatus: "pending" | "approved" | "rejected";
         };
         CreateItemRequest: {
+            /**
+             * Format: uuid
+             * @description Optional client-generated id (UUID). Lets the app create things offline and reference them before the server has seen them, and makes the request idempotent: repeating a create with the same id returns the existing resource (200) instead of a duplicate.
+             */
+            id?: string;
             catalogItemId?: string | null;
             title: string;
             notes?: string | null;
@@ -660,10 +689,19 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CollectionNameRequest"];
+                "application/json": components["schemas"]["CreateCollectionRequest"];
             };
         };
         responses: {
+            /** @description Replay of an earlier create with the same id; returns the existing collection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Collection"];
+                };
+            };
             /** @description Collection created */
             201: {
                 headers: {
@@ -845,6 +883,15 @@ export interface operations {
             };
         };
         responses: {
+            /** @description Replay of an earlier create with the same id; returns the existing item */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Item"];
+                };
+            };
             /** @description Item created */
             201: {
                 headers: {
@@ -918,10 +965,19 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["TagCategoryNameRequest"];
+                "application/json": components["schemas"]["CreateTagCategoryRequest"];
             };
         };
         responses: {
+            /** @description Replay of an earlier create with the same id; returns the existing category */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagCategory"];
+                };
+            };
             /** @description Created (with no values) */
             201: {
                 headers: {
@@ -1053,10 +1109,19 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["TagValueLabelRequest"];
+                "application/json": components["schemas"]["CreateTagValueRequest"];
             };
         };
         responses: {
+            /** @description Replay of an earlier create with the same id; returns the existing value */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagValue"];
+                };
+            };
             /** @description Created, appended at the end of the order */
             201: {
                 headers: {

@@ -1,9 +1,11 @@
 import React, { useLayoutEffect, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, SectionList, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useTranslation } from 'react-i18next';
 import { Button, Card, Chip, EmptyState, ErrorState, Skeleton, Text } from '@shared/components';
 import { useTheme } from '@shared/theme/ThemeProvider';
 import { apiErrorMessage } from '@shared/api/errors';
+import { SyncStatusBanner } from '@shared/offline/SyncStatusBanner';
 import type { RootStackParamList } from '@app/navigation/RootNavigator';
 import { useCollection, useItems, type Item } from '../api';
 import { applyView, sanitizeViewOptions, tagLabelsFor } from '../itemView';
@@ -22,8 +24,9 @@ function isNotFound(error: unknown) {
 
 function LoadingSkeleton() {
   const theme = useTheme();
+  const { t } = useTranslation(['collections', 'common']);
   return (
-    <View style={{ gap: theme.spacing.md }} accessibilityLabel="Loading items">
+    <View style={{ gap: theme.spacing.md }} accessibilityLabel={t('detail.loadingItems')}>
       {[0, 1, 2].map(i => (
         <Card key={i} style={{ flexDirection: 'row', gap: theme.spacing.md, alignItems: 'center' }}>
           <Skeleton width={64} height={64} radius={theme.radii.md} />
@@ -46,6 +49,7 @@ function chunk<T>(list: T[], size: number): T[][] {
 /** One collection's items. Step two of the main flow: add items to it. */
 export function CollectionDetailScreen({ navigation, route }: Props) {
   const theme = useTheme();
+  const { t } = useTranslation(['collections', 'common']);
   const { collectionId } = route.params;
   const viewMode = useCollectionUiStore(s => s.viewMode);
   const setViewMode = useCollectionUiStore(s => s.setViewMode);
@@ -73,22 +77,22 @@ export function CollectionDetailScreen({ navigation, route }: Props) {
         ? () => (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Edit collection"
+              accessibilityLabel={t('detail.editCollection')}
               hitSlop={theme.spacing.md}
               onPress={() => navigation.navigate('CollectionForm', { collectionId })}>
               <Text color="brand" style={{ fontWeight: theme.typography.weights.bold }}>
-                Edit
+                {t('common:actions.edit')}
               </Text>
             </Pressable>
           )
         : undefined,
     });
-  }, [navigation, collection.data, collectionId, theme]);
+  }, [navigation, collection.data, collectionId, theme, t]);
 
   if (collection.isError || items.isError) {
     const error = collection.error ?? items.error;
     return isNotFound(error) ? (
-      <ErrorState message="This collection no longer exists." />
+      <ErrorState message={t('detail.notFound')} />
     ) : (
       <ErrorState message={apiErrorMessage(error)} onRetry={() => void Promise.all([collection.refetch(), items.refetch()])} />
     );
@@ -97,6 +101,7 @@ export function CollectionDetailScreen({ navigation, route }: Props) {
   const openItem = (item: Item) => navigation.navigate('ItemDetail', { itemId: item.id });
   const manageTags = () => navigation.navigate('TagCategories', { collectionId });
   const hasItems = (items.data?.length ?? 0) > 0;
+  const offlineAndEmpty = items.isPending && items.fetchStatus === 'paused';
 
   const renderItem = (item: Item) => {
     const props = { item, onPress: () => openItem(item), tagLabels: tagLabelsFor(item, categories) };
@@ -105,25 +110,26 @@ export function CollectionDetailScreen({ navigation, route }: Props) {
 
   const header = (
     <View style={{ gap: theme.spacing.lg, marginBottom: theme.spacing.md }}>
+      <SyncStatusBanner />
       <CollectionStatsCard collectionId={collectionId} />
       <View style={{ flexDirection: 'row', gap: theme.spacing.md }}>
         <View style={{ flex: 1 }}>
-          <Button label="Scan barcode" onPress={() => navigation.navigate('BarcodeScanner', { collectionId })} />
+          <Button label={t('detail.scanBarcode')} onPress={() => navigation.navigate('BarcodeScanner', { collectionId })} />
         </View>
         <View style={{ flex: 1 }}>
-          <Button label="Add manually" variant="secondary" onPress={() => navigation.navigate('ItemForm', { collectionId })} />
+          <Button label={t('detail.addManually')} variant="secondary" onPress={() => navigation.navigate('ItemForm', { collectionId })} />
         </View>
       </View>
       <ViewToolbar options={options} categories={categories} onOpen={setSheetSection} />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm }}>
-        <Chip label="Manage tags" accessibilityRole="button" onPress={manageTags} />
+        <Chip label={t('detail.manageTags')} accessibilityRole="button" onPress={manageTags} />
         <View style={{ flex: 1 }} />
-        <View style={{ flexDirection: 'row', gap: theme.spacing.xs }} accessibilityRole="radiogroup" accessibilityLabel="Layout">
-          <Chip label="List" selected={!isGrid} onPress={() => setViewMode('list')} />
-          <Chip label="Grid" selected={isGrid} onPress={() => setViewMode('grid')} />
+        <View style={{ flexDirection: 'row', gap: theme.spacing.xs }} accessibilityRole="radiogroup" accessibilityLabel={t('detail.layout')}>
+          <Chip label={t('detail.list')} selected={!isGrid} onPress={() => setViewMode('list')} />
+          <Chip label={t('detail.grid')} selected={isGrid} onPress={() => setViewMode('grid')} />
         </View>
       </View>
-      {items.isPending ? <LoadingSkeleton /> : null}
+      {items.isPending && !offlineAndEmpty ? <LoadingSkeleton /> : null}
     </View>
   );
 
@@ -152,10 +158,17 @@ export function CollectionDetailScreen({ navigation, route }: Props) {
           isGrid ? <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>{row.map(renderItem)}</View> : renderItem(row[0])
         }
         ListEmptyComponent={
-          items.isPending ? undefined : hasItems ? (
-            <EmptyState title="Nothing matches" message="No items match the current filters." actionLabel="Clear filters" onAction={() => setViewOptions(collectionId, { ...options, filters: {} })} />
+          offlineAndEmpty ? (
+            <EmptyState title={t('common:offline.notLoadedTitle')} message={t('common:offline.notLoadedBody')} />
+          ) : items.isPending ? undefined : hasItems ? (
+            <EmptyState
+              title={t('detail.noMatchesTitle')}
+              message={t('detail.noMatchesMessage')}
+              actionLabel={t('detail.clearFilters')}
+              onAction={() => setViewOptions(collectionId, { ...options, filters: {} })}
+            />
           ) : (
-            <EmptyState title="No items yet" message="Scan a barcode or add your first item to this collection." />
+            <EmptyState title={t('detail.emptyTitle')} message={t('detail.emptyMessage')} />
           )
         }
         refreshControl={

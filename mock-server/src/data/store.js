@@ -80,15 +80,14 @@ function seedUser(email, password, displayName, extra = {}) {
   return user;
 }
 
-function seedCollection(userId, name) {
-  const id = `col_${nanoid(8)}`;
+function seedCollection(userId, name, id = `col_${nanoid(8)}`) {
   const collection = { id, userId, name, createdAt: new Date().toISOString() };
   collections.set(id, collection);
   return collection;
 }
 
 function seedItem(collectionId, overrides) {
-  const id = `item_${nanoid(8)}`;
+  const id = overrides.id ?? `item_${nanoid(8)}`;
   const item = {
     id,
     collectionId,

@@ -1,5 +1,6 @@
 import React from 'react';
 import { View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { useTheme } from '@shared/theme/ThemeProvider';
 import { Button } from './Button';
 import { Text } from './Text';
@@ -32,6 +33,7 @@ export function EmptyState({ title, message, actionLabel, onAction }: { title: s
 
 export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
   const theme = useTheme();
+  const { t } = useTranslation('common');
   return (
     <View
       accessibilityRole="alert"
@@ -43,11 +45,11 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry?: ()
         gap: theme.spacing.md,
         backgroundColor: theme.colors.background,
       }}>
-      <Text variant="title">Something went wrong</Text>
+      <Text variant="title">{t('errors.title')}</Text>
       <Text color="secondary" style={{ textAlign: 'center' }}>
         {message}
       </Text>
-      {onRetry ? <Button label="Try again" variant="secondary" onPress={onRetry} /> : null}
+      {onRetry ? <Button label={t('actions.tryAgain')} variant="secondary" onPress={onRetry} /> : null}
     </View>
   );
 }

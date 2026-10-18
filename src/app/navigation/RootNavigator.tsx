@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import type { NavigatorScreenParams } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '@features/auth/store';
 import { CollectionDetailScreen } from '@features/collection/screens/CollectionDetailScreen';
 import { CollectionFormScreen } from '@features/collection/screens/CollectionFormScreen';
@@ -47,6 +48,7 @@ function SplashScreen() {
 
 export function RootNavigator() {
   const theme = useTheme();
+  const { t } = useTranslation('collections');
   const status = useAuthStore(s => s.status);
   const hydrate = useAuthStore(s => s.hydrate);
 
@@ -71,10 +73,10 @@ export function RootNavigator() {
               contentStyle: { backgroundColor: theme.colors.background },
             }}>
             <Stack.Screen name="CollectionDetail" component={CollectionDetailScreen} options={{ title: '' }} />
-            <Stack.Screen name="CollectionForm" component={CollectionFormScreen} options={{ title: 'New collection' }} />
-            <Stack.Screen name="TagCategories" component={TagCategoriesScreen} options={{ title: 'Tags' }} />
+            <Stack.Screen name="CollectionForm" component={CollectionFormScreen} options={{ title: t('titles.newCollection') }} />
+            <Stack.Screen name="TagCategories" component={TagCategoriesScreen} options={{ title: t('titles.tags') }} />
             <Stack.Screen name="ItemDetail" component={ItemDetailScreen} options={{ title: '' }} />
-            <Stack.Screen name="ItemForm" component={ItemFormScreen} options={{ title: 'Add item' }} />
+            <Stack.Screen name="ItemForm" component={ItemFormScreen} options={{ title: t('titles.addItem') }} />
           </Stack.Group>
           <Stack.Group screenOptions={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }}>
             <Stack.Screen name="BarcodeScanner" component={BarcodeScannerScreen} />

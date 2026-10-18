@@ -1,13 +1,18 @@
 import React, { useLayoutEffect } from 'react';
 import { Alert, Image, Pressable, ScrollView, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Badge, Button, Card, ErrorState, Skeleton, Text } from '@shared/components';
 import { useTheme } from '@shared/theme/ThemeProvider';
 import { apiErrorMessage } from '@shared/api/errors';
-import { formatCurrency } from '@shared/utils/format';
+import { formatCurrency, formatDate } from '@shared/utils/format';
+import { i18n } from '@shared/i18n';
+import { useIsOnline } from '@shared/offline/network';
+import { useOutboxStore } from '@shared/offline/outbox';
 import type { RootStackParamList } from '@app/navigation/RootNavigator';
 import { useCollection, useDeleteItem, useDeletePhoto, useItem, type ItemPhoto } from '../api';
 import { conditionLabel } from '../conditionGrades';
+import { isUnsynced } from '../sync';
 import { useTagCategories, type ItemTag } from '../tagsApi';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ItemDetail'>;
@@ -18,14 +23,30 @@ function isNotFound(error: unknown) {
   return (error as { error?: { code?: string } } | null)?.error?.code === 'not_found';
 }
 
+/**
+ * Photos go straight to object storage and aren't queued offline yet (that
+ * needs a file-system library to keep the image somewhere the OS won't clean
+ * up). Returns why photos can't be changed right now, or null if they can.
+ */
+function usePhotoBlocker(itemId: string): string | null {
+  const online = useIsOnline();
+  useOutboxStore(s => s.ops); // re-render when sync state changes
+  if (!online) return i18n.t('items:photos.blockedOffline');
+  if (isUnsynced(itemId)) return i18n.t('items:photos.blockedUnsynced');
+  return null;
+}
+
 function PhotoStrip({ itemId, photos, onAddPhoto }: { itemId: string; photos: ItemPhoto[]; onAddPhoto: () => void }) {
   const theme = useTheme();
+  const { t } = useTranslation(['items', 'common']);
   const deletePhoto = useDeletePhoto(itemId);
+  const blocker = usePhotoBlocker(itemId);
+  const explainBlocker = () => Alert.alert(t('photos.blockedTitle'), blocker ?? '');
 
   const confirmDelete = (photo: ItemPhoto) =>
-    Alert.alert('Remove photo?', 'This photo will be deleted from the item.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Remove', style: 'destructive', onPress: () => deletePhoto.mutate(photo.id) },
+    blocker ? explainBlocker() : Alert.alert(t('photos.removeTitle'), t('photos.removeBody'), [
+      { text: t('common:actions.cancel'), style: 'cancel' },
+      { text: t('photos.remove'), style: 'destructive', onPress: () => deletePhoto.mutate(photo.id) },
     ]);
 
   return (
@@ -35,9 +56,12 @@ function PhotoStrip({ itemId, photos, onAddPhoto }: { itemId: string; photos: It
           key={photo.id}
           onLongPress={() => confirmDelete(photo)}
           accessibilityRole="image"
-          accessibilityLabel={`Photo ${index + 1} of ${photos.length}${photo.moderationStatus === 'pending' ? ', pending review' : ''}`}
-          accessibilityHint="Long-press to remove"
-          accessibilityActions={[{ name: 'delete', label: 'Remove photo' }]}
+          accessibilityLabel={t(photo.moderationStatus === 'pending' ? 'photos.photoPendingA11y' : 'photos.photoA11y', {
+            position: index + 1,
+            count: photos.length,
+          })}
+          accessibilityHint={t('photos.removeHint')}
+          accessibilityActions={[{ name: 'delete', label: t('photos.removePhoto') }]}
           onAccessibilityAction={e => e.nativeEvent.actionName === 'delete' && confirmDelete(photo)}>
           <Image
             source={{ uri: photo.url }}
@@ -45,7 +69,7 @@ function PhotoStrip({ itemId, photos, onAddPhoto }: { itemId: string; photos: It
           />
           {photo.moderationStatus !== 'approved' ? (
             <Badge
-              label={photo.moderationStatus === 'pending' ? 'Pending review' : 'Rejected'}
+              label={photo.moderationStatus === 'pending' ? t('photos.pendingReview') : t('photos.rejected')}
               tone={photo.moderationStatus === 'pending' ? 'warning' : 'danger'}
               style={{ position: 'absolute', top: theme.spacing.sm, left: theme.spacing.sm, backgroundColor: theme.colors.surface }}
             />
@@ -53,9 +77,10 @@ function PhotoStrip({ itemId, photos, onAddPhoto }: { itemId: string; photos: It
         </Pressable>
       ))}
       <Pressable
-        onPress={onAddPhoto}
+        onPress={blocker ? explainBlocker : onAddPhoto}
         accessibilityRole="button"
-        accessibilityLabel="Add photo"
+        accessibilityLabel={t('photos.addPhoto')}
+        accessibilityHint={blocker ?? undefined}
         style={({ pressed }) => ({
           width: photos.length ? PHOTO_SIZE / 2 : PHOTO_SIZE,
           height: PHOTO_SIZE,
@@ -65,13 +90,13 @@ function PhotoStrip({ itemId, photos, onAddPhoto }: { itemId: string; photos: It
           borderColor: theme.colors.textSecondary,
           alignItems: 'center',
           justifyContent: 'center',
-          opacity: pressed ? 0.7 : 1,
+          opacity: blocker ? 0.5 : pressed ? 0.7 : 1,
         })}>
         <Text variant="heading" color="secondary">
           +
         </Text>
         <Text variant="caption" color="secondary">
-          Add photo
+          {t('photos.addPhoto')}
         </Text>
       </Pressable>
     </ScrollView>
@@ -101,17 +126,20 @@ function TagRows({ collectionId, tags }: { collectionId: string; tags: ItemTag[]
 }
 
 function CollectionLink({ collectionId, onPress }: { collectionId: string; onPress: () => void }) {
+  const { t } = useTranslation(['items', 'common']);
   const collection = useCollection(collectionId);
   if (!collection.data) return null;
+  const { name } = collection.data;
   return (
-    <Pressable accessibilityRole="link" accessibilityLabel={`In collection ${collection.data.name}`} onPress={onPress} hitSlop={8}>
-      <Text color="brand">In {collection.data.name}</Text>
+    <Pressable accessibilityRole="link" accessibilityLabel={t('detail.inCollectionA11y', { name })} onPress={onPress} hitSlop={8}>
+      <Text color="brand">{t('detail.inCollection', { name })}</Text>
     </Pressable>
   );
 }
 
 export function ItemDetailScreen({ navigation, route }: Props) {
   const theme = useTheme();
+  const { t } = useTranslation(['items', 'common']);
   const { itemId } = route.params;
   const item = useItem(itemId);
   const deleteItem = useDeleteItem(itemId);
@@ -123,21 +151,21 @@ export function ItemDetailScreen({ navigation, route }: Props) {
         ? () => (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Edit item"
+              accessibilityLabel={t('detail.editItem')}
               hitSlop={theme.spacing.md}
               onPress={() => navigation.navigate('ItemForm', { itemId })}>
               <Text color="brand" style={{ fontWeight: theme.typography.weights.bold }}>
-                Edit
+                {t('common:actions.edit')}
               </Text>
             </Pressable>
           )
         : undefined,
     });
-  }, [navigation, item.data, itemId, theme]);
+  }, [navigation, item.data, itemId, theme, t]);
 
   if (item.isError) {
     return isNotFound(item.error) ? (
-      <ErrorState message="This item no longer exists." />
+      <ErrorState message={t('detail.notFound')} />
     ) : (
       <ErrorState message={apiErrorMessage(item.error)} onRetry={() => void item.refetch()} />
     );
@@ -145,7 +173,7 @@ export function ItemDetailScreen({ navigation, route }: Props) {
 
   if (!item.data) {
     return (
-      <View style={{ padding: theme.spacing.lg, gap: theme.spacing.md }} accessibilityLabel="Loading item">
+      <View style={{ padding: theme.spacing.lg, gap: theme.spacing.md }} accessibilityLabel={t('detail.loading')}>
         <Skeleton height={PHOTO_SIZE} radius={theme.radii.lg} />
         <Skeleton width="60%" height={24} />
         <Skeleton width="30%" />
@@ -156,10 +184,10 @@ export function ItemDetailScreen({ navigation, route }: Props) {
   const data = item.data;
 
   const confirmDelete = () =>
-    Alert.alert('Delete item?', `"${data.title}" and its photos will be removed from your collection.`, [
-      { text: 'Cancel', style: 'cancel' },
+    Alert.alert(t('detail.deleteTitle'), t('detail.deleteBody', { title: data.title }), [
+      { text: t('common:actions.cancel'), style: 'cancel' },
       {
-        text: 'Delete',
+        text: t('common:actions.delete'),
         style: 'destructive',
         onPress: () => deleteItem.mutate(undefined, { onSuccess: () => navigation.goBack() }),
       },
@@ -177,7 +205,7 @@ export function ItemDetailScreen({ navigation, route }: Props) {
           <CollectionLink collectionId={data.collectionId} onPress={() => navigation.popTo('CollectionDetail', { collectionId: data.collectionId })} />
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.xs }}>
             <Badge label={conditionLabel(data.conditionGrade)} tone="brand" />
-            {data.isOpenToTrade ? <Badge label="Open to trade" tone="success" /> : null}
+            {data.isOpenToTrade ? <Badge label={t('openToTrade')} tone="success" /> : null}
           </View>
         </View>
 
@@ -185,26 +213,26 @@ export function ItemDetailScreen({ navigation, route }: Props) {
           <TagRows collectionId={data.collectionId} tags={data.tags ?? []} />
           <View style={{ gap: theme.spacing.xxs }}>
             <Text variant="caption" color="secondary">
-              Estimated value
+              {t('detail.estimatedValue')}
             </Text>
-            <Text variant="title">{data.estimatedValue != null ? formatCurrency(data.estimatedValue) : 'Not set'}</Text>
+            <Text variant="title">{data.estimatedValue != null ? formatCurrency(data.estimatedValue) : t('detail.notSet')}</Text>
           </View>
           <View style={{ gap: theme.spacing.xxs }}>
             <Text variant="caption" color="secondary">
-              Notes
+              {t('detail.notes')}
             </Text>
-            <Text color={data.notes ? 'primary' : 'secondary'}>{data.notes || 'No notes yet.'}</Text>
+            <Text color={data.notes ? 'primary' : 'secondary'}>{data.notes || t('detail.noNotes')}</Text>
           </View>
           <View style={{ gap: theme.spacing.xxs }}>
             <Text variant="caption" color="secondary">
-              Added
+              {t('detail.added')}
             </Text>
-            <Text>{new Date(data.createdAt).toLocaleDateString()}</Text>
+            <Text>{formatDate(data.createdAt)}</Text>
           </View>
         </Card>
 
         {deleteItem.isError ? <Text color="danger">{apiErrorMessage(deleteItem.error)}</Text> : null}
-        <Button label="Delete item" variant="danger" loading={deleteItem.isPending} onPress={confirmDelete} />
+        <Button label={t('detail.deleteItem')} variant="danger" loading={deleteItem.isPending} onPress={confirmDelete} />
       </View>
     </ScrollView>
   );

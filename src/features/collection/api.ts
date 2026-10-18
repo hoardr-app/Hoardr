@@ -3,7 +3,10 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tansta
 import { apiClient } from '@shared/api/client';
 import type { components } from '@shared/api/generated/schema';
 import { uploadToPresignedUrl } from '@shared/api/upload';
+import { i18n } from '@shared/i18n';
+import { uuidv4 } from '@shared/utils/id';
 import { prepareImageForUpload } from '@shared/utils/image';
+import { commit, withPendingOps } from './sync';
 
 export type Collection = components['schemas']['Collection'];
 export type Item = components['schemas']['Item'];
@@ -11,36 +14,45 @@ export type ItemPhoto = components['schemas']['ItemPhoto'];
 export type CreateItemRequest = components['schemas']['CreateItemRequest'];
 export type UpdateItemRequest = components['schemas']['UpdateItemRequest'];
 export type CatalogItem = components['schemas']['CatalogItem'];
-export type CollectionStats = components['schemas']['CollectionStats'];
-
 // Query keys: everything under ['collections'] is collection-level data (the
-// list, one collection, its items, its stats); ['items', id] is a single item.
-// Item mutations invalidate both, since counts/values/covers derive from items.
+// list, one collection, its items, its tag categories); ['items', id] is a
+// single item. Writes go through ./sync.ts (saved locally first, synced later).
 const keys = {
   collections: ['collections'] as const,
   collection: (collectionId: string) => ['collections', collectionId, 'detail'] as const,
   items: (collectionId: string | undefined) => ['collections', collectionId, 'items'] as const,
-  stats: (collectionId: string | undefined) => ['collections', collectionId, 'stats'] as const,
   item: (itemId: string) => ['items', itemId] as const,
 };
 
 const PENDING_MODERATION_POLL_MS = 4000;
 
-function invalidateItemQueries(queryClient: QueryClient, itemId?: string) {
-  void queryClient.invalidateQueries({ queryKey: keys.collections });
-  if (itemId) {
-    void queryClient.invalidateQueries({ queryKey: keys.item(itemId) });
+/** Same error shape as the API's, so screens show it via apiErrorMessage(). */
+export function localError(code: string, message: string) {
+  return { error: { code, message } };
+}
+
+export function assertUniqueName(existing: string[], name: string) {
+  if (existing.some(n => n.toLowerCase() === name.toLowerCase())) {
+    throw localError('name_taken', i18n.t('common:errors.nameTaken', { name }));
   }
 }
+
+function invalidateItem(queryClient: QueryClient, itemId: string) {
+  void queryClient.invalidateQueries({ queryKey: keys.item(itemId) });
+}
+
+// Writes run locally (no network), so they must not pause while offline.
+const LOCAL_WRITE = { networkMode: 'always' } as const;
 
 export function useCollections() {
   return useQuery({
     queryKey: keys.collections,
-    queryFn: async () => {
-      const { data, error } = await apiClient.GET('/collections');
-      if (error) throw error;
-      return data.data;
-    },
+    queryFn: () =>
+      withPendingOps(keys.collections, async () => {
+        const { data, error } = await apiClient.GET('/collections');
+        if (error) throw error;
+        return data.data;
+      }),
   });
 }
 
@@ -49,13 +61,14 @@ export function useCollection(collectionId: string) {
 
   return useQuery({
     queryKey: keys.collection(collectionId),
-    queryFn: async () => {
-      const { data, error } = await apiClient.GET('/collections/{collectionId}', {
-        params: { path: { collectionId } },
-      });
-      if (error) throw error;
-      return data;
-    },
+    queryFn: () =>
+      withPendingOps(keys.collection(collectionId), async () => {
+        const { data, error } = await apiClient.GET('/collections/{collectionId}', {
+          params: { path: { collectionId } },
+        });
+        if (error) throw error;
+        return data;
+      }),
     placeholderData: () => queryClient.getQueryData<Collection[]>(keys.collections)?.find(c => c.id === collectionId),
   });
 }
@@ -64,14 +77,20 @@ export function useCreateCollection() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    ...LOCAL_WRITE,
     mutationFn: async (name: string) => {
-      const { data, error } = await apiClient.POST('/collections', { body: { name } });
-      if (error) throw error;
-      return data;
-    },
-    onSuccess: collection => {
-      queryClient.setQueryData(keys.collection(collection.id), collection);
-      void queryClient.invalidateQueries({ queryKey: keys.collections, exact: true });
+      assertUniqueName((queryClient.getQueryData<Collection[]>(keys.collections) ?? []).map(c => c.name), name);
+      const collection: Collection = {
+        id: uuidv4(),
+        userId: '',
+        name,
+        itemCount: 0,
+        totalEstimatedValue: 0,
+        coverPhotoUrl: null,
+        createdAt: new Date().toISOString(),
+      };
+      await commit(queryClient, { type: 'collection.create', payload: { collection }, description: i18n.t('collections:changes.createCollection', { name }) });
+      return collection;
     },
   });
 }
@@ -80,17 +99,11 @@ export function useRenameCollection(collectionId: string) {
   const queryClient = useQueryClient();
 
   return useMutation({
+    ...LOCAL_WRITE,
     mutationFn: async (name: string) => {
-      const { data, error } = await apiClient.PATCH('/collections/{collectionId}', {
-        params: { path: { collectionId } },
-        body: { name },
-      });
-      if (error) throw error;
-      return data;
-    },
-    onSuccess: collection => {
-      queryClient.setQueryData(keys.collection(collection.id), collection);
-      void queryClient.invalidateQueries({ queryKey: keys.collections, exact: true });
+      const others = (queryClient.getQueryData<Collection[]>(keys.collections) ?? []).filter(c => c.id !== collectionId);
+      assertUniqueName(others.map(c => c.name), name);
+      await commit(queryClient, { type: 'collection.rename', payload: { collectionId, name }, description: i18n.t('collections:changes.renameCollection', { name }) });
     },
   });
 }
@@ -100,13 +113,15 @@ export function useDeleteCollection(collectionId: string) {
   const queryClient = useQueryClient();
 
   return useMutation({
+    ...LOCAL_WRITE,
     mutationFn: async () => {
-      const { error } = await apiClient.DELETE('/collections/{collectionId}', { params: { path: { collectionId } } });
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      queryClient.removeQueries({ queryKey: ['collections', collectionId] });
-      void queryClient.invalidateQueries({ queryKey: keys.collections, exact: true });
+      const name =
+        queryClient.getQueryData<Collection>(keys.collection(collectionId))?.name ?? i18n.t('collections:changes.fallbackCollectionName');
+      await commit(queryClient, {
+        type: 'collection.delete',
+        payload: { collectionId },
+        description: i18n.t('collections:changes.deleteCollection', { name }),
+      });
     },
   });
 }
@@ -114,29 +129,31 @@ export function useDeleteCollection(collectionId: string) {
 export function useItems(collectionId: string | undefined) {
   return useQuery({
     queryKey: keys.items(collectionId),
-    queryFn: async () => {
-      const { data, error } = await apiClient.GET('/collections/{collectionId}/items', {
-        params: { path: { collectionId: collectionId! } },
-      });
-      if (error) throw error;
-      return data.data;
-    },
+    queryFn: () =>
+      withPendingOps(
+        keys.items(collectionId),
+        async () => {
+          const { data, error } = await apiClient.GET('/collections/{collectionId}/items', {
+            params: { path: { collectionId: collectionId! } },
+          });
+          if (error) throw error;
+          return data.data;
+        },
+        [],
+      ),
     enabled: !!collectionId,
   });
 }
 
-export function useCollectionStats(collectionId: string | undefined) {
-  return useQuery({
-    queryKey: keys.stats(collectionId),
-    queryFn: async () => {
-      const { data, error } = await apiClient.GET('/collections/{collectionId}/stats', {
-        params: { path: { collectionId: collectionId! } },
-      });
-      if (error) throw error;
-      return data;
-    },
-    enabled: !!collectionId,
-  });
+/** Look an item up wherever it's saved locally (its own query, or any collection's item list). */
+function findItem(queryClient: QueryClient, itemId: string): Item | undefined {
+  return (
+    queryClient.getQueryData<Item>(keys.item(itemId)) ??
+    queryClient
+      .getQueriesData<Item[]>({ predicate: q => q.queryKey[0] === 'collections' && q.queryKey[2] === 'items' })
+      .flatMap(([, list]) => list ?? [])
+      .find(item => item.id === itemId)
+  );
 }
 
 export function useItem(itemId: string) {
@@ -144,18 +161,15 @@ export function useItem(itemId: string) {
 
   return useQuery({
     queryKey: keys.item(itemId),
-    queryFn: async () => {
-      const { data, error } = await apiClient.GET('/items/{itemId}', { params: { path: { itemId } } });
-      if (error) throw error;
-      return data;
-    },
+    queryFn: () =>
+      withPendingOps(keys.item(itemId), async () => {
+        const { data, error } = await apiClient.GET('/items/{itemId}', { params: { path: { itemId } } });
+        if (error) throw error;
+        return data;
+      }),
     // Show the copy from the list immediately when navigating from it, while
     // the fresh detail loads.
-    placeholderData: () =>
-      queryClient
-        .getQueriesData<Item[]>({ predicate: q => q.queryKey[0] === 'collections' && q.queryKey[2] === 'items' })
-        .flatMap(([, list]) => list ?? [])
-        .find(item => item.id === itemId),
+    placeholderData: () => findItem(queryClient, itemId),
     // Moderation runs asynchronously server-side; poll until it settles so the
     // "pending review" badge clears on its own.
     refetchInterval: query =>
@@ -167,17 +181,23 @@ export function useCreateItem(collectionId: string | undefined) {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (body: CreateItemRequest) => {
-      const { data, error } = await apiClient.POST('/collections/{collectionId}/items', {
-        params: { path: { collectionId: collectionId! } },
-        body,
-      });
-      if (error) throw error;
-      return data;
-    },
-    onSuccess: item => {
-      queryClient.setQueryData(keys.item(item.id), item);
-      invalidateItemQueries(queryClient);
+    ...LOCAL_WRITE,
+    mutationFn: async (body: Omit<CreateItemRequest, 'id'>) => {
+      const item: Item = {
+        id: uuidv4(),
+        collectionId: collectionId!,
+        catalogItemId: body.catalogItemId ?? null,
+        title: body.title,
+        notes: body.notes ?? null,
+        conditionGrade: body.conditionGrade,
+        estimatedValue: body.estimatedValue ?? null,
+        isOpenToTrade: body.isOpenToTrade ?? false,
+        tags: body.tags ?? [],
+        photos: [],
+        createdAt: new Date().toISOString(),
+      };
+      await commit(queryClient, { type: 'item.create', payload: { item }, description: i18n.t('collections:changes.addItem', { title: item.title }) });
+      return item;
     },
   });
 }
@@ -186,14 +206,19 @@ export function useUpdateItem(itemId: string) {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (body: UpdateItemRequest) => {
-      const { data, error } = await apiClient.PATCH('/items/{itemId}', { params: { path: { itemId } }, body });
-      if (error) throw error;
-      return data;
-    },
-    onSuccess: item => {
-      queryClient.setQueryData(keys.item(item.id), item);
-      invalidateItemQueries(queryClient);
+    ...LOCAL_WRITE,
+    mutationFn: async (patch: UpdateItemRequest) => {
+      const before = findItem(queryClient, itemId);
+      if (!before) throw localError('not_found', i18n.t('collections:errors.itemNotOnDevice'));
+      const moved = patch.collectionId !== undefined && patch.collectionId !== before.collectionId;
+      const after = {
+        ...before,
+        ...patch,
+        // Tag categories are per collection, so a move clears tags (the server does the same).
+        tags: patch.tags ?? (moved ? [] : before.tags),
+      } as Item;
+      await commit(queryClient, { type: 'item.update', payload: { before, after, patch }, description: i18n.t('collections:changes.editItem', { title: after.title }) });
+      return after;
     },
   });
 }
@@ -202,13 +227,11 @@ export function useDeleteItem(itemId: string) {
   const queryClient = useQueryClient();
 
   return useMutation({
+    ...LOCAL_WRITE,
     mutationFn: async () => {
-      const { error } = await apiClient.DELETE('/items/{itemId}', { params: { path: { itemId } } });
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      queryClient.removeQueries({ queryKey: keys.item(itemId) });
-      invalidateItemQueries(queryClient);
+      const item = findItem(queryClient, itemId);
+      if (!item) return;
+      await commit(queryClient, { type: 'item.delete', payload: { item }, description: i18n.t('collections:changes.deleteItem', { title: item.title }) });
     },
   });
 }
@@ -223,7 +246,10 @@ export function useDeletePhoto(itemId: string) {
       });
       if (error) throw error;
     },
-    onSuccess: () => invalidateItemQueries(queryClient, itemId),
+    onSuccess: () => {
+      invalidateItem(queryClient, itemId);
+      void queryClient.invalidateQueries({ queryKey: keys.collections });
+    },
   });
 }
 
@@ -239,6 +265,9 @@ export function useUploadItemPhoto(itemId: string) {
   const [progress, setProgress] = useState(0);
 
   const mutation = useMutation({
+    // Report a lost connection as an error the user can retry, rather than
+    // pausing silently mid-upload.
+    networkMode: 'always',
     mutationFn: async (localPath: string) => {
       setProgress(0);
       setStage('preparing');
@@ -266,7 +295,10 @@ export function useUploadItemPhoto(itemId: string) {
       if (attached.error) throw attached.error;
       return attached.data;
     },
-    onSuccess: () => invalidateItemQueries(queryClient, itemId),
+    onSuccess: () => {
+      invalidateItem(queryClient, itemId);
+      void queryClient.invalidateQueries({ queryKey: keys.collections });
+    },
     onSettled: () => setStage('idle'),
   });
 

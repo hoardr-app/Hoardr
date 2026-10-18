@@ -3,6 +3,7 @@ import * as Keychain from 'react-native-keychain';
 import { setAccessToken, setSessionRefresher, setUnauthorizedHandler } from '@shared/api/authToken';
 import { apiClient } from '@shared/api/client';
 import { queryClient } from '@shared/api/queryClient';
+import { discardOutbox, setOutboxUser } from '@shared/offline/outbox';
 import { signOutOfProviders } from './oauth';
 
 export type AuthUser = {
@@ -28,7 +29,11 @@ type AuthState = {
   signIn: (session: StoredSession) => Promise<void>;
   /** Trades the refresh token for a new session; resolves to the new access token, or null if that failed. */
   refresh: () => Promise<string | null>;
-  signOut: () => Promise<void>;
+  /**
+   * `discardUnsynced`: the user chose to throw away changes not yet synced.
+   * Otherwise (e.g. session expired) they stay saved for when this user signs back in.
+   */
+  signOut: (options?: { discardUnsynced?: boolean }) => Promise<void>;
 };
 
 const KEYCHAIN_SERVICE = 'hoardr.session';
@@ -51,6 +56,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       }
       const session: StoredSession = JSON.parse(creds.password);
       setAccessToken(session.accessToken);
+      void setOutboxUser(session.user.id);
       set({ status: 'signedIn', user: session.user, refreshToken: session.refreshToken });
     } catch {
       set({ status: 'signedOut' });
@@ -60,6 +66,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   signIn: async session => {
     await persistSession(session);
     setAccessToken(session.accessToken);
+    void setOutboxUser(session.user.id);
     set({ status: 'signedIn', user: session.user, refreshToken: session.refreshToken });
   },
 
@@ -72,7 +79,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     return data.accessToken;
   },
 
-  signOut: async () => {
+  signOut: async ({ discardUnsynced = false } = {}) => {
+    if (discardUnsynced) await discardOutbox();
+    await setOutboxUser(null);
     await Keychain.resetGenericPassword({ service: KEYCHAIN_SERVICE });
     setAccessToken(null);
     set({ status: 'signedOut', user: null, refreshToken: null });
