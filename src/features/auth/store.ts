@@ -1,6 +1,10 @@
 import { create } from 'zustand';
 import * as Keychain from 'react-native-keychain';
-import { setAccessToken, setUnauthorizedHandler } from '@shared/api/authToken';
+import { setAccessToken, setSessionRefresher, setUnauthorizedHandler } from '@shared/api/authToken';
+import { apiClient } from '@shared/api/client';
+import { queryClient } from '@shared/api/queryClient';
+import { discardOutbox, setOutboxUser } from '@shared/offline/outbox';
+import { signOutOfProviders } from './oauth';
 
 export type AuthUser = {
   id: string;
@@ -23,12 +27,22 @@ type AuthState = {
   refreshToken: string | null;
   hydrate: () => Promise<void>;
   signIn: (session: StoredSession) => Promise<void>;
-  signOut: () => Promise<void>;
+  /** Trades the refresh token for a new session; resolves to the new access token, or null if that failed. */
+  refresh: () => Promise<string | null>;
+  /**
+   * `discardUnsynced`: the user chose to throw away changes not yet synced.
+   * Otherwise (e.g. session expired) they stay saved for when this user signs back in.
+   */
+  signOut: (options?: { discardUnsynced?: boolean }) => Promise<void>;
 };
 
 const KEYCHAIN_SERVICE = 'hoardr.session';
 
-export const useAuthStore = create<AuthState>(set => ({
+async function persistSession(session: StoredSession) {
+  await Keychain.setGenericPassword('session', JSON.stringify(session), { service: KEYCHAIN_SERVICE });
+}
+
+export const useAuthStore = create<AuthState>((set, get) => ({
   status: 'hydrating',
   user: null,
   refreshToken: null,
@@ -42,6 +56,7 @@ export const useAuthStore = create<AuthState>(set => ({
       }
       const session: StoredSession = JSON.parse(creds.password);
       setAccessToken(session.accessToken);
+      void setOutboxUser(session.user.id);
       set({ status: 'signedIn', user: session.user, refreshToken: session.refreshToken });
     } catch {
       set({ status: 'signedOut' });
@@ -49,21 +64,41 @@ export const useAuthStore = create<AuthState>(set => ({
   },
 
   signIn: async session => {
-    await Keychain.setGenericPassword('session', JSON.stringify(session), { service: KEYCHAIN_SERVICE });
+    await persistSession(session);
     setAccessToken(session.accessToken);
+    void setOutboxUser(session.user.id);
     set({ status: 'signedIn', user: session.user, refreshToken: session.refreshToken });
   },
 
-  signOut: async () => {
+  refresh: async () => {
+    const refreshToken = get().refreshToken;
+    if (!refreshToken) return null;
+    const { data, error } = await apiClient.POST('/auth/refresh', { body: { refreshToken } });
+    if (error || !data) return null;
+    await get().signIn(data);
+    return data.accessToken;
+  },
+
+  signOut: async ({ discardUnsynced = false } = {}) => {
+    if (discardUnsynced) await discardOutbox();
+    await setOutboxUser(null);
     await Keychain.resetGenericPassword({ service: KEYCHAIN_SERVICE });
     setAccessToken(null);
     set({ status: 'signedOut', user: null, refreshToken: null });
+    // The cache is persisted to disk — don't leave one user's collection
+    // around for whoever signs in next on this device.
+    queryClient.clear();
+    void signOutOfProviders();
   },
 }));
 
-// A 401 from any request means the session is no longer valid — sign out so
-// the navigator drops back to the auth stack. Wired here (not in shared/api)
-// to keep the dependency direction feature -> shared, never the reverse.
+// Wired here (not in shared/api) to keep the dependency direction
+// feature -> shared, never the reverse. A 401 first triggers one silent
+// refresh; only if that fails does the user get signed out, dropping the
+// navigator back to the auth stack.
+setSessionRefresher(() => useAuthStore.getState().refresh());
 setUnauthorizedHandler(() => {
-  void useAuthStore.getState().signOut();
+  if (useAuthStore.getState().status === 'signedIn') {
+    void useAuthStore.getState().signOut();
+  }
 });

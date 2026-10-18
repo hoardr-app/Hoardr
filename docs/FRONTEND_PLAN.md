@@ -25,7 +25,9 @@ Scope: the mobile app only (`C:\Users\ritti\AndroidStudioProjects\HoardrApp`). T
 - **Metro bundling error**: `"export namespace" should be first transformed by @babel/plugin-transform-export-namespace-from`, shown as a 500 from Metro's bundle endpoint (port 8081 — easy to mistake for the mock server on port 4000, which is a separate thing entirely; see the glossary note below if that distinction is ever unclear again). Fixed by adding `@babel/plugin-transform-export-namespace-from` (the `^7.x` version, matching this project's `@babel/core@7`, not the `^8.x` latest) to `babel.config.js`. **After any babel.config.js change, Metro must be restarted with `npm start -- --reset-cache`** — it caches transformed modules and won't pick up config changes otherwise.
 - iOS has still not been built/run anywhere (no Mac available) — Android is the only platform verified so far.
 
-Not done yet: everything in §2 (feature build order) beyond the Collection list view, the shelf/display-case customization UI, and Storybook/visual catalog for the design system.
+**Phase A (§2) is implemented** against the mock server — see "Phase A status" under §2 for what exists, what's stubbed, and what still needs real credentials/devices.
+
+Not done yet: Phases B–D, the shelf/display-case customization UI, and Storybook/visual catalog for the design system.
 
 ### Glossary — the three dev-time processes (easy to mix up)
 - **Gradle** (`./gradlew assembleDebug` / `npm run android`'s build step): compiles native Kotlin/Java/C++ into the installed `.apk`. Only needs re-running when native code/dependencies change.
@@ -99,11 +101,20 @@ Design principle: **contract-first, not ad-hoc fixtures**. `mock-server/openapi.
 
 Full instructions live in `mock-server/README.md` — **read that before deleting anything**, and re-confirm step 1 actually requires no app-code changes (it won't, as long as the real backend's contract matches what's in `openapi.yaml` — any intentional deviation should be ported into the real backend's spec, not patched around in the app).
 
-**Current coverage** (grows alongside features, per the phase plan in §2 below): auth (signup/login/refresh), collections + items CRUD, catalog barcode scan. Trades/wishlist/social endpoints get added to `openapi.yaml` + `server.js` when Phase B/C work starts — do this *before* building those screens, same contract-first order as Phase A.
+**Current coverage** (grows alongside features, per the phase plan in §2 below): auth (signup/login/refresh with single-use refresh tokens, `POST /auth/oauth/{provider}` — Google in use; `apple` still accepted by the contract), collections + items CRUD (with per-user ownership checks — 404 on other users' resources), collection stats, item photos (pre-signed upload URL → direct PUT to a `/mock-s3/*` object-storage stand-in → attach; simulated async moderation), catalog barcode scan (UPC-A normalised to GTIN-13). Trades/wishlist/social endpoints get added to `openapi.yaml` + `server.js` when Phase B/C work starts — do this *before* building those screens, same contract-first order as Phase A.
 
 ### 1.6 Local/offline persistence
 - Start with the simpler option from the architecture doc: React Query's persisted cache (`@tanstack/query-async-storage-persister` + MMKV or AsyncStorage) for "last known good" data offline, plus an optimistic-mutation queue for writes made offline (retry on reconnect via `NetInfo`).
 - Explicitly **not** doing WatermelonDB/full sync engine yet — only revisit if usage shows the simpler approach breaking down (per architecture doc §5.1).
+
+**Implemented (offline writes):** the user's collections, items and tags are **saved on the device** (the persisted React Query cache, with no expiry — `shared/api/queryClient.ts`), and every write is **local-first**:
+- `features/collection/sync.ts` defines the write ops (collection/item/tag create, rename, edit, move, delete, reorder). `commit()` applies an op to the local data immediately and appends it to the **outbox** (`shared/offline/outbox.ts`), which is persisted per user in AsyncStorage the moment it's enqueued and sent to the API strictly in order whenever online (on reconnect via NetInfo → React Query `onlineManager`, on app foreground, and with 2s→60s backoff retries).
+- **Client-generated ids** (UUID v4, `shared/utils/id.ts`): creates send `id`, so ops can reference things created offline (an item in a new collection, tagged with a new value) with no id remapping. The API treats a repeated create with the same id as a no-op that returns the original (idempotent retries) — **the real backend must implement this** (see `openapi.yaml`, `CreateCollectionRequest` etc.).
+- While ops are queued, fresh server data has them re-applied on top (`withPendingOps`), so refetches never undo local changes; the same reducers produce the optimistic and the replayed state.
+- Failures: network/5xx/401/408/429 → keep and retry; other 4xx (e.g. a name taken on another device, or something deleted elsewhere) → dropped and listed in the sync banner ("N changes couldn't be saved" + details). Conflict policy is last-write-wins per op.
+- UI: `SyncStatusBanner` (offline / syncing / retrying / rejected) on the collections list, collection screen and profile; logging out with unsynced changes asks first (they're only discarded if confirmed; an expired session keeps them for when the same user signs back in).
+- **Still online-only:** photo upload/removal (queuing needs a file-system library to keep the image out of OS-cleanable temp storage) and barcode lookup (offline, the scanner goes straight to manual entry with the barcode noted). Collection stats are now computed from the locally saved items, not the `/stats` endpoint.
+- Known limit: AsyncStorage holds the whole saved copy as one JSON blob; fine for thousands of items, but a very large collection would be the trigger to move to SQLite (op-sqlite/WatermelonDB).
 
 ### 1.7 Navigation shell
 - Root navigator: auth stack (logged out) vs. main app (bottom tabs) — switched based on auth state from a Zustand `useAuthStore`.
@@ -119,7 +130,7 @@ Full instructions live in `mock-server/README.md` — **read that before deletin
 Sequenced to match the backend roadmap in the architecture doc (§11) so frontend and backend land together, and ordered so each phase is demoable on its own.
 
 ### Phase A — Auth + Collection showcase (maps to architecture Phase 2)
-- `features/auth`: email/password + Sign in with Apple + Sign in with Google screens, token storage (Keychain/Keystore via `react-native-keychain`, not AsyncStorage — tokens are sensitive), auth state hydration on app start.
+- `features/auth`: email/password + Sign in with Google screens (Sign in with Apple deferred — see Phase A status), token storage (Keychain/Keystore via `react-native-keychain`, not AsyncStorage — tokens are sensitive), auth state hydration on app start.
 - `features/collection`:
   - Collection list / grid view (ship this before the custom shelf layout — it's the functional baseline).
   - Item detail screen (photos, condition, notes, estimated value).
@@ -128,6 +139,27 @@ Sequenced to match the backend roadmap in the architecture doc (§11) so fronten
   - Photo capture/upload: capture → client-side resize (`@bam.tech/react-native-image-resizer`) → pre-signed S3 URL → direct upload, with upload progress UI.
   - Collection stats widget (total items, est. value, completion % — the completion % depends on backend catalog "set" data, so stub it until BrickLink/IGDB set-completion endpoints exist).
 - Defer the drag-and-drop shelf/display-case customization to Phase D — it's the highest-risk, highest-polish UI piece (flagged in the architecture doc's Phase 1 usability testing); don't let it block shipping the functional collection view.
+
+#### Phase A status
+Done (contract-first: `openapi.yaml` + `mock-server` were extended before the screens):
+- **Auth**: email/password (existing) and **Google** (`@react-native-google-signin/google-signin`) via `POST /auth/oauth/{provider}`. **Sign in with Apple was removed for now** (package and code; the contract still accepts `apple`). Before any iOS App Store release it has to come back: Apple requires it whenever another social login is offered on iOS. Session in Keychain, hydrated on start. **Silent refresh**: a 401 on any non-`/auth/*` call triggers one single-flight `/auth/refresh` and replays the request; only if that fails is the user signed out (`shared/api/client.ts`, `shared/api/authToken.ts`). Sign-out also clears the persisted query cache.
+- **Multiple collections** (user-defined groupings, e.g. "LEGO Star Wars", "Nintendo Switch Games"). Main flow: **create a collection → add items to it**. The Collection tab lists the user's collections (cover photo, item count, value); new users start with none and are prompted to create one. Collections can be renamed or deleted (deleting cascades to its items — the confirm dialog says how many). Items can be moved between collections from the edit form. Contract: `POST /collections`, `GET/PATCH/DELETE /collections/{id}`, `collectionId` on `UpdateItemRequest`; names are unique per user, case-insensitively (409).
+- **Collection settings** (chosen when creating a collection, editable later; shown as badges on the collection list and screen):
+  - **Private** (switch): only the owner sees it — for keeping track of things privately.
+  - **Open for trading** (switch): when off, items can't be marked "open to trade" (the toggle is replaced by a note). **A private collection is never tradeable** (nobody else could see the items to propose a trade), so the switch is locked off while private. Turning trading off — or making a collection private — takes all of its items off trade (server and local data both).
+  - **Item type**: physical / digital. Physical items require a condition; for digital items it's optional (tap the selected grade to clear it). Switching a collection to physical leaves existing condition-less items as they are, but each needs a condition when next edited; moving an item into a physical collection requires one too.
+  - Defaults: public, tradeable, physical (what every collection was before). Contract: `visibility`, `isTradeable`, `itemKind` on `Collection` / `CreateCollectionRequest`, `PATCH /collections/{id}` takes `UpdateCollectionRequest`; `Item.conditionGrade` is nullable. Server rejects private+tradeable, a missing condition in a physical collection, and `isOpenToTrade` in a non-tradeable one.
+- **Tags** (per collection): a collection has **tag categories** (e.g. "Pokémon", "Rarity"), each with **values** stored as `{id, label, position}` — `position` is the user's drag-and-drop order (Common → Uncommon → Rare → EX), which is what "sort by Rarity" follows (not the alphabet). An item has **at most one value per category**. Managed on the Tags screen (`TagCategoriesScreen`: add/rename/delete categories and values, drag ≡ to reorder; screen readers get move up/down actions). In the item form each category is a type-ahead picker that can create a new value inline. On a collection, **View options** groups by one category, sorts by a category's order or by date/name/value/condition (with field-specific directions like "EX first", "Newest first"), and filters by values (OR within a category, AND across); untagged items always sort last and group under "No <category>". View options persist per collection on the device (`store.ts`, AsyncStorage). Grouping/sorting/filtering is **client-side** (`itemView.ts`) — fine while a collection's items load in one request; move it server-side (query params) once item lists are paginated. Moving an item to another collection clears its tags (categories don't carry over). The drag list (`shared/components/ReorderableList`) is built on RN's PanResponder because the drag-and-drop libraries target Gesture Handler 2 and we're on v3 — **drag behaviour hasn't been tried on a device yet**.
+- **Collection detail** (`features/collection`): list/grid toggle, stats card (items, est. value, completion % shown as "—" until the backend has set data), pull-to-refresh, skeleton/empty/error-with-retry states; item detail (photo strip with moderation badges, long-press to remove, edit/delete); add/edit form (RHF + zod, rules mirror the server's); barcode scanner (`react-native-vision-camera-barcode-scanner` = ML Kit, EAN/UPC only, plus manual barcode entry — useful on emulators); photo capture → resize/strip EXIF → pre-signed URL → direct PUT with progress bar → attach.
+- Item screens live on the **root stack** above the tabs (tab bar hidden; the scanner `replace`s itself with the pre-filled form). Deep links: `hoardr://collections/:collectionId`, `hoardr://collections/new`, `hoardr://items/:itemId`.
+- New design-system primitives: `Badge`, `Chip`, `EmptyState`, `ErrorState`, `Skeleton`, `ProgressBar`.
+- Tests: API-client refresh/replay, form schema, Collection + ItemForm screens, primitives (`src/shared/testing/` has `mockApi()` + `renderWithProviders()` — tests run through the real API client against a programmed `fetch`).
+
+Still open / needs something we don't have yet:
+- **Google sign-in needs real OAuth client IDs**: set `GOOGLE_WEB_CLIENT_ID` (and `GOOGLE_IOS_CLIENT_ID` for iOS) at bundle time; without it the button shows "isn't configured for this build". Android also needs the app's SHA-1 registered in the Google Cloud project. iOS additionally needs the reversed client ID URL scheme in `Info.plist`.
+- **Not yet verified on a device**: camera barcode scanning and photo capture (the Android build compiles — see §0 — but no one has pointed a real camera at a barcode yet). Demo barcodes the mock knows: printed in the mock-server startup log.
+- Detox E2E for the Milestone 2 flow (§4) — Detox isn't installed yet.
+- Analytics events (§3) were not added in this pass. (i18n string tables were added afterwards — see §3.)
 
 ### Phase B — Social layer MVP (maps to architecture Phase 3)
 - `features/feed`: infinite-scroll feed (React Query `useInfiniteQuery`, cursor pagination per the API design), post composer (text + optional photo + optional linked item), comments, reactions.
@@ -157,7 +189,14 @@ Sequenced to match the backend roadmap in the architecture doc (§11) so fronten
 - **Accessibility**: dynamic type support, screen-reader labels on every interactive element, minimum touch target sizes — check this per-screen as it's built, not as a pass at the end.
 - **Error & empty states**: every list/detail screen needs a loading skeleton, an empty state, and an error-with-retry state from day one — these are part of the component contract, not an afterthought.
 - **Analytics instrumentation**: wire up the success metrics defined in the architecture doc's Phase 0 (activation, engagement, trading-health events) as features ship, not retroactively — pick an events library (e.g., Segment, or a thin custom wrapper around whatever backend analytics sink is chosen) and instrument the key actions (item added, trade proposed, trade completed) as part of each feature's definition of done.
-- **i18n readiness**: even if v1 ships English-only, route all user-facing strings through a string table (`react-native-localize` + a simple key-based lookup) so a later localization pass doesn't require touching every screen.
+- **i18n readiness** — **in place**: every user-facing string goes through a string table, so a later localization pass doesn't touch screens.
+  - Library: `i18next` + `react-i18next` (pure JS, plurals via `Intl.PluralRules`). Device locale comes from Hermes' `Intl` (no `react-native-localize` native module); it's read at startup.
+  - Tables live next to the code that uses them, one namespace each: `shared/i18n/common.en.ts` (shared components, errors, sync banner), `app/i18n/app.en.ts` (tabs, placeholders), `features/auth/strings.en.ts`, `features/profile/strings.en.ts`, `features/collection/strings/{collections,items,tags}.en.ts`. All are registered in `app/i18n/resources.ts`.
+  - Keys are **type-checked** (`app/i18n/i18next.d.ts`): `t('collections:detail.scanBarcode')` with a wrong key or missing `{{value}}` is a compile error.
+  - Usage: in components `const { t } = useTranslation('items')`; outside React (validation, error text, outbox op descriptions) `i18n.t('items:…')` from `@shared/i18n`, always evaluated lazily (zod messages as `{ error: () => i18n.t(…) }`) so nothing is frozen at import time. Plurals use `_one`/`_other` keys with `count`; never build sentences by concatenation.
+  - Numbers/dates format with the full device locale (`shared/utils/format.ts`), even while text falls back to English.
+  - **Adding a language**: create `*.de.ts` files with the same shape, add `de: {...}` to `resources.ts`, add `'de'` to `SUPPORTED_LANGUAGES` in `shared/i18n/index.ts`.
+  - Not done: a lint rule that flags hard-coded JSX strings (e.g. `eslint-plugin-i18next`'s `no-literal-string`) — worth adding so new screens can't regress.
 
 ---
 
@@ -195,6 +234,6 @@ Foundations (§1) are done — items 1–5 below (the original plan) are complet
 4. ~~Stand up the API client wrapper + a mock backend (§1.5/§1.5a) so feature work doesn't block on backend availability.~~ Done — standalone `mock-server/`, not MSW (see §1.5a for why and the retirement checklist — **do not forget to retire it once the real backend exists**).
 5. ~~Build the navigation shell (§1.7) and ship Milestone 1.~~ Done.
 5a. ~~Verify the app actually runs end-to-end on a device/emulator.~~ Done — confirmed working on Android (login → Collection tab shows seeded mock-server data). See the Metro babel-plugin fix noted in §0 if this regresses after touching `babel.config.js`.
-6. **Next**: finish the rest of Phase A (item detail screen, add/edit item form, barcode scan flow wired to `/catalog/scan`, photo capture/upload) — extend `mock-server/openapi.yaml` + `server.js` with any endpoints those screens need *before* building them, same contract-first discipline used so far.
+6. ~~Finish the rest of Phase A.~~ Done — see "Phase A status" in §2. **Next**: run the Milestone 2 flow on a physical Android device (real camera scan + photo upload), and get Google OAuth client IDs so social sign-in can be exercised.
 7. Create a real Firebase project and drop in `google-services.json`/`GoogleService-Info.plist` (gitignored, see §1.1) before wiring push notifications in Phase B.
 8. Add the GitHub Actions CI workflow from §4 (`tsc`, `eslint`, `jest` on every PR) — not yet created.

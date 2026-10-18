@@ -52,6 +52,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/oauth/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["oauthSignIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/collections": {
         parameters: {
             query?: never;
@@ -61,11 +77,30 @@ export interface paths {
         };
         get: operations["listMyCollections"];
         put?: never;
-        post?: never;
+        post: operations["createCollection"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/collections/{collectionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        get: operations["getCollection"];
+        put?: never;
+        post?: never;
+        /** @description Deletes the collection AND every item (and photo) in it. */
+        delete: operations["deleteCollection"];
+        options?: never;
+        head?: never;
+        patch: operations["updateCollection"];
         trace?: never;
     };
     "/collections/{collectionId}/items": {
@@ -78,6 +113,115 @@ export interface paths {
         get: operations["listItems"];
         put?: never;
         post: operations["createItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/collections/{collectionId}/tag-categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        get: operations["listTagCategories"];
+        put?: never;
+        post: operations["createTagCategory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tag-categories/{categoryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                categoryId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Deletes the category, its values, and removes them from all items. */
+        delete: operations["deleteTagCategory"];
+        options?: never;
+        head?: never;
+        patch: operations["renameTagCategory"];
+        trace?: never;
+    };
+    "/tag-categories/{categoryId}/values": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                categoryId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createTagValue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tag-categories/{categoryId}/values/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                categoryId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["reorderTagValues"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tag-categories/{categoryId}/values/{valueId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                categoryId: string;
+                valueId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Deletes the value and removes it from all items; remaining values are renumbered. */
+        delete: operations["deleteTagValue"];
+        options?: never;
+        head?: never;
+        patch: operations["renameTagValue"];
+        trace?: never;
+    };
+    "/collections/{collectionId}/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getCollectionStats"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -98,6 +242,54 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["updateItem"];
+        trace?: never;
+    };
+    "/items/{itemId}/photos/upload-url": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createPhotoUploadTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/items/{itemId}/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["attachPhoto"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/items/{itemId}/photos/{photoId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["deletePhoto"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/catalog/scan": {
@@ -158,35 +350,183 @@ export interface components {
         RefreshRequest: {
             refreshToken: string;
         };
+        /** @enum {string} */
+        OAuthProvider: "google" | "apple";
+        /** @description The identity token issued to the device by the provider's native SDK. The backend verifies it against the provider's public keys; the app never holds a provider secret. */
+        OAuthRequest: {
+            idToken: string;
+            /** @description Apple only shares the user's name on the very first sign-in and never puts it in the identity token, so the app forwards it here. */
+            displayName?: string | null;
+        };
+        /**
+         * @description Private collections are visible only to their owner.
+         * @enum {string}
+         */
+        CollectionVisibility: "public" | "private";
+        /**
+         * @description Physical items must have a condition grade; for digital items (game keys, digital cards, ...) it's optional.
+         * @enum {string}
+         */
+        CollectionItemKind: "physical" | "digital";
         Collection: {
             id: string;
             userId: string;
             name: string;
-            itemCount?: number;
+            visibility: components["schemas"]["CollectionVisibility"];
+            /** @description Whether items in this collection can be offered for trade. Must be false for private collections (nobody else can see the items). */
+            isTradeable: boolean;
+            itemKind: components["schemas"]["CollectionItemKind"];
+            itemCount: number;
+            totalEstimatedValue: number;
+            /** @description First photo of the most recently added item that has one. */
+            coverPhotoUrl: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        TagValue: {
+            id: string;
+            label: string;
+            /** @description 0-based rank within the category; the order the user arranged (e.g. Common=0 < Uncommon=1 < Rare=2). Sorting by a category uses this. */
+            position: number;
+        };
+        /** @description A user-defined tag dimension of one collection (e.g. "Pokemon", "Rarity"). An item has at most one value per category. */
+        TagCategory: {
+            id: string;
+            collectionId: string;
+            name: string;
+            /** @description Ordered by position. */
+            values: components["schemas"]["TagValue"][];
+        };
+        TagCategoryNameRequest: {
+            name: string;
+        };
+        CreateTagCategoryRequest: {
+            /**
+             * Format: uuid
+             * @description Optional client-generated id (UUID). Lets the app create things offline and reference them before the server has seen them, and makes the request idempotent: repeating a create with the same id returns the existing resource (200) instead of a duplicate.
+             */
+            id?: string;
+            name: string;
+        };
+        TagValueLabelRequest: {
+            label: string;
+        };
+        CreateTagValueRequest: {
+            /**
+             * Format: uuid
+             * @description Optional client-generated id (UUID). Lets the app create things offline and reference them before the server has seen them, and makes the request idempotent: repeating a create with the same id returns the existing resource (200) instead of a duplicate.
+             */
+            id?: string;
+            label: string;
+        };
+        TagValueOrderRequest: {
+            /** @description Every value id of the category, in the new order. */
+            valueIds: string[];
+        };
+        ItemTag: {
+            categoryId: string;
+            valueId: string;
+        };
+        /** @description Partial update. Making a collection private or non-tradeable also takes all of its items off trade (isOpenToTrade = false). */
+        UpdateCollectionRequest: {
+            name?: string;
+            visibility?: components["schemas"]["CollectionVisibility"];
+            /** @description Whether items in this collection can be offered for trade. Must be false for private collections (nobody else can see the items). */
+            isTradeable?: boolean;
+            itemKind?: components["schemas"]["CollectionItemKind"];
+        };
+        /** @description Omitted settings default to public, tradeable, physical. */
+        CreateCollectionRequest: {
+            /**
+             * Format: uuid
+             * @description Optional client-generated id (UUID). Lets the app create things offline and reference them before the server has seen them, and makes the request idempotent: repeating a create with the same id returns the existing resource (200) instead of a duplicate.
+             */
+            id?: string;
+            name: string;
+            visibility?: components["schemas"]["CollectionVisibility"];
+            /** @description Whether items in this collection can be offered for trade. Must be false for private collections (nobody else can see the items). */
+            isTradeable?: boolean;
+            itemKind?: components["schemas"]["CollectionItemKind"];
         };
         /** @enum {string} */
         ConditionGrade: "sealed" | "mint" | "near_mint" | "good" | "played" | "loose" | "signed";
+        /** @description isOpenToTrade can only be true when the collection is tradeable. */
         Item: {
             id: string;
             collectionId: string;
             catalogItemId?: string | null;
             title: string;
             notes?: string | null;
-            conditionGrade: components["schemas"]["ConditionGrade"];
+            /** @description Required (non-null) for items in physical collections; optional for digital ones. */
+            conditionGrade: components["schemas"]["ConditionGrade"] | null;
             estimatedValue?: number | null;
             isOpenToTrade: boolean;
-            photoUrls?: string[];
+            /** @description At most one entry per category; categories belong to the item's collection. */
+            tags?: components["schemas"]["ItemTag"][];
+            photos?: components["schemas"]["ItemPhoto"][];
             /** Format: date-time */
             createdAt: string;
         };
+        ItemPhoto: {
+            id: string;
+            /** @description CDN URL of the photo */
+            url: string;
+            /**
+             * @description Photos are visible to their owner immediately but only shown to other users once approved (ARCHITECTURE.md section 6.4).
+             * @enum {string}
+             */
+            moderationStatus: "pending" | "approved" | "rejected";
+        };
         CreateItemRequest: {
+            /**
+             * Format: uuid
+             * @description Optional client-generated id (UUID). Lets the app create things offline and reference them before the server has seen them, and makes the request idempotent: repeating a create with the same id returns the existing resource (200) instead of a duplicate.
+             */
+            id?: string;
             catalogItemId?: string | null;
             title: string;
             notes?: string | null;
-            conditionGrade: components["schemas"]["ConditionGrade"];
+            /** @description Required (non-null) for items in physical collections; optional for digital ones. */
+            conditionGrade?: components["schemas"]["ConditionGrade"] | null;
             estimatedValue?: number | null;
             /** @default false */
             isOpenToTrade: boolean;
+            tags?: components["schemas"]["ItemTag"][];
+        };
+        /** @description Partial update. Only the fields present are changed. */
+        UpdateItemRequest: {
+            /** @description Moves the item to another of the user's collections. Tag categories are per collection, so the item's tags are cleared on move (any `tags` in the same request apply to the new collection). */
+            collectionId?: string;
+            /** @description Replaces the item's tags entirely. */
+            tags?: components["schemas"]["ItemTag"][];
+            catalogItemId?: string | null;
+            title?: string;
+            notes?: string | null;
+            /** @description Required (non-null) for items in physical collections; optional for digital ones. */
+            conditionGrade?: components["schemas"]["ConditionGrade"] | null;
+            estimatedValue?: number | null;
+            isOpenToTrade?: boolean;
+        };
+        CollectionStats: {
+            itemCount: number;
+            totalEstimatedValue: number;
+            openToTradeCount: number;
+            /** @description Set-completion percentage (0-100). Null until the catalog layer exposes set data (BrickLink/IGDB set-completion endpoints). */
+            completionPercent: number | null;
+        };
+        PhotoUploadTicketRequest: {
+            /** @enum {string} */
+            contentType: "image/jpeg";
+        };
+        /** @description A pre-signed URL the app PUTs the raw image bytes to directly (object storage, not this API), then confirms via POST /items/{itemId}/photos. */
+        PhotoUploadTicket: {
+            uploadUrl: string;
+            photoKey: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        AttachPhotoRequest: {
+            photoKey: string;
         };
         CatalogItem: {
             id: string;
@@ -194,6 +534,8 @@ export interface components {
             source: "igdb" | "bricklink" | "tcg" | "upc" | "manual";
             name: string;
             imageUrl?: string | null;
+            /** @description Market value estimate from the provider, if it has one. */
+            estimatedValue?: number | null;
             metadata?: {
                 [key: string]: unknown;
             };
@@ -309,6 +651,41 @@ export interface operations {
             };
         };
     };
+    oauthSignIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: components["schemas"]["OAuthProvider"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OAuthRequest"];
+            };
+        };
+        responses: {
+            /** @description Signed in (account created on first use) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthTokens"];
+                };
+            };
+            /** @description Identity token rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     listMyCollections: {
         parameters: {
             query?: never;
@@ -318,7 +695,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The current user's collections */
+            /** @description The current user's collections, newest first */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -327,6 +704,170 @@ export interface operations {
                     "application/json": {
                         data: components["schemas"]["Collection"][];
                     };
+                };
+            };
+        };
+    };
+    createCollection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCollectionRequest"];
+            };
+        };
+        responses: {
+            /** @description Replay of an earlier create with the same id; returns the existing collection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Collection"];
+                };
+            };
+            /** @description Collection created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Collection"];
+                };
+            };
+            /** @description Invalid name */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The user already has a collection with this name (case-insensitive) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getCollection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Collection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Collection"];
+                };
+            };
+            /** @description Not found (or not yours) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteCollection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found (or not yours) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateCollection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCollectionRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Collection"];
+                };
+            };
+            /** @description Invalid name or settings (e.g. private and tradeable) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found (or not yours) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Name already used by another of the user's collections */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -370,6 +911,15 @@ export interface operations {
             };
         };
         responses: {
+            /** @description Replay of an earlier create with the same id; returns the existing item */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Item"];
+                };
+            };
             /** @description Item created */
             201: {
                 headers: {
@@ -377,6 +927,422 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Item"];
+                };
+            };
+            /** @description Invalid item */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Collection not found (or not yours) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listTagCategories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The collection's tag categories (oldest first), values ordered by position */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["TagCategory"][];
+                    };
+                };
+            };
+            /** @description Collection not found (or not yours) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createTagCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTagCategoryRequest"];
+            };
+        };
+        responses: {
+            /** @description Replay of an earlier create with the same id; returns the existing category */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagCategory"];
+                };
+            };
+            /** @description Created (with no values) */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagCategory"];
+                };
+            };
+            /** @description Invalid name */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Collection not found (or not yours) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Category name already used in this collection (case-insensitive) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteTagCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                categoryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found (or not yours) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    renameTagCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                categoryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TagCategoryNameRequest"];
+            };
+        };
+        responses: {
+            /** @description Renamed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagCategory"];
+                };
+            };
+            /** @description Invalid name */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found (or not yours) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Name already used in this collection */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createTagValue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                categoryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTagValueRequest"];
+            };
+        };
+        responses: {
+            /** @description Replay of an earlier create with the same id; returns the existing value */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagValue"];
+                };
+            };
+            /** @description Created, appended at the end of the order */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagValue"];
+                };
+            };
+            /** @description Invalid label */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Category not found (or not yours) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Label already exists in this category (case-insensitive) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reorderTagValues: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                categoryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TagValueOrderRequest"];
+            };
+        };
+        responses: {
+            /** @description Category with values renumbered 0..n-1 in the given order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagCategory"];
+                };
+            };
+            /** @description valueIds is not exactly the category's value ids */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Category not found (or not yours) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteTagValue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                categoryId: string;
+                valueId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found (or not yours) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    renameTagValue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                categoryId: string;
+                valueId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TagValueLabelRequest"];
+            };
+        };
+        responses: {
+            /** @description Renamed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagValue"];
+                };
+            };
+            /** @description Invalid label */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found (or not yours) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Label already exists in this category */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getCollectionStats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Aggregate stats for the collection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionStats"];
+                };
+            };
+            /** @description Collection not found (or not yours) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -430,6 +1396,15 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     updateItem: {
@@ -443,7 +1418,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CreateItemRequest"];
+                "application/json": components["schemas"]["UpdateItemRequest"];
             };
         };
         responses: {
@@ -454,6 +1429,124 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Item"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createPhotoUploadTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhotoUploadTicketRequest"];
+            };
+        };
+        responses: {
+            /** @description Pre-signed upload URL */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoUploadTicket"];
+                };
+            };
+            /** @description Item not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    attachPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttachPhotoRequest"];
+            };
+        };
+        responses: {
+            /** @description Photo attached (moderation runs asynchronously) */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemPhoto"];
+                };
+            };
+            /** @description Nothing was uploaded under this photoKey */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Item not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deletePhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                itemId: string;
+                photoId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };

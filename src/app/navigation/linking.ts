@@ -1,9 +1,8 @@
 import type { LinkingOptions } from '@react-navigation/native';
 import type { RootStackParamList } from './RootNavigator';
 
-// Configured now even though nothing consumes it yet — retrofitting deep
-// links later is painful. Needed for shareable collection links, trade
-// invites, and push-notification routing (see docs/FRONTEND_PLAN.md §1.7).
+// Needed for shareable collection links, trade invites, and push-notification
+// routing (see docs/FRONTEND_PLAN.md §1.7).
 export const linking: LinkingOptions<RootStackParamList> = {
   prefixes: ['hoardr://'],
   config: {
@@ -17,6 +16,9 @@ export const linking: LinkingOptions<RootStackParamList> = {
           Profile: 'profile',
         },
       },
+      CollectionForm: 'collections/new',
+      CollectionDetail: 'collections/:collectionId',
+      ItemDetail: 'items/:itemId',
       Auth: {
         screens: {
           Login: 'login',

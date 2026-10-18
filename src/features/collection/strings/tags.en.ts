@@ -1,0 +1,53 @@
+// Tag categories and values: the Tags screen, the item form's tag pickers,
+// and descriptions of tag changes waiting to sync.
+
+export const tagsEn = {
+  manage: {
+    intro:
+      'Tag categories describe items in this collection — e.g. “Pokémon” or “Rarity”. Each item gets one value per category, and you can group, sort, and filter by them.',
+    newCategory: 'New category',
+    newCategoryPlaceholder: 'e.g. Rarity',
+    emptyTitle: 'No categories yet',
+    emptyMessage: 'Add one above, then give it values.',
+    dragHint: 'Drag ≡ to set the order — sorting by {{category}} follows it (top first).',
+    addValue: 'Add a {{category}} value',
+    valuePlaceholder: 'e.g. {{example}}',
+    valuePlaceholderEmpty: 'e.g. Rare',
+    renameCategory: 'Rename category {{name}}',
+    newCategoryName: 'New name for category {{name}}',
+    renameValue: 'Rename {{category}} value {{label}}',
+    newValueName: 'New name for {{category}} value {{label}}',
+    deleteCategoryA11y: 'Delete category {{name}}',
+    deleteValueA11y: 'Delete {{label}}',
+    deleteCategoryTitle: 'Delete “{{name}}”?',
+    deleteCategoryBody: 'Its values are removed from every item in this collection.',
+    deleteValueTitle: 'Delete “{{label}}”?',
+    deleteValueBody: 'Items tagged “{{label}}” will no longer have a {{category}}.',
+  },
+  field: {
+    title: 'Tags',
+    manage: 'Manage tags',
+    manageA11y: 'Manage tag categories',
+    noCategories: 'No tag categories in this collection yet. Add some (e.g. “Rarity”) to tag, group and sort items.',
+    searchA11y: '{{category}}: search or add a value',
+    searchPlaceholder: 'Search or add a {{category}}…',
+    firstPlaceholder: 'Add the first {{category}}…',
+    addValue: 'Add “{{label}}” to {{category}}',
+    clear: 'Clear',
+    clearA11y: 'Clear {{category}}',
+    clearHint: 'Clears {{category}}',
+  },
+  // Descriptions of queued changes, shown if the server refuses one.
+  changes: {
+    addCategory: 'Add tag category “{{name}}”',
+    renameCategory: 'Rename tag category to “{{name}}”',
+    deleteCategory: 'Delete tag category “{{name}}”',
+    addValue: 'Add “{{label}}” to {{category}}',
+    renameValue: 'Rename tag to “{{label}}”',
+    deleteValue: 'Delete tag “{{label}}”',
+    reorder: 'Reorder {{category}}',
+    fallbackCategory: 'tag category',
+    fallbackTags: 'tags',
+    fallbackTag: 'tag',
+  },
+} as const;
