@@ -80,8 +80,10 @@ function seedUser(email, password, displayName, extra = {}) {
   return user;
 }
 
-function seedCollection(userId, name, id = `col_${nanoid(8)}`) {
-  const collection = { id, userId, name, createdAt: new Date().toISOString() };
+const DEFAULT_COLLECTION_SETTINGS = { visibility: 'public', isTradeable: true, itemKind: 'physical' };
+
+function seedCollection(userId, name, id = `col_${nanoid(8)}`, settings = {}) {
+  const collection = { id, userId, name, ...DEFAULT_COLLECTION_SETTINGS, ...settings, createdAt: new Date().toISOString() };
   collections.set(id, collection);
   return collection;
 }
@@ -157,6 +159,15 @@ const tagsFor = (pokemon, rarity) => [
   seedItem(pokemonCollection.id, { ...card, createdAt: new Date(Date.now() - (i + 1) * 60_000).toISOString() }),
 );
 
+// A private, digital, not-for-trade collection: just for keeping track.
+const steamCollection = seedCollection(demoUser.id, 'Steam Library', undefined, {
+  visibility: 'private',
+  isTradeable: false,
+  itemKind: 'digital',
+});
+seedItem(steamCollection.id, { title: 'Hollow Knight', conditionGrade: null, estimatedValue: 15 });
+seedItem(steamCollection.id, { title: 'Hades II', conditionGrade: null, estimatedValue: 30 });
+
 module.exports = {
   users,
   sessions,
@@ -168,6 +179,7 @@ module.exports = {
   catalogByBarcode,
   seedUser,
   seedCollection,
+  DEFAULT_COLLECTION_SETTINGS,
   seedTagCategory,
   seedItem,
 };

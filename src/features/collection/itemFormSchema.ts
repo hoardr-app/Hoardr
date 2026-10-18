@@ -7,13 +7,22 @@ import type { ItemPrefill } from './types';
 // Field rules mirror the backend's item validation (mock-server
 // validateItemFields / the future Pydantic schema) — keep them in sync.
 // Messages are functions so they're looked up when shown, not at import time.
-export const itemFormSchema = z.object({
+// Condition is required for items in physical collections, optional for digital ones.
+export function itemFormSchemaFor({ requireCondition }: { requireCondition: boolean }) {
+  return baseSchema.superRefine((values, ctx) => {
+    if (requireCondition && !values.conditionGrade) {
+      ctx.addIssue({ code: 'custom', path: ['conditionGrade'], message: i18n.t('items:validation.conditionRequired') });
+    }
+  });
+}
+
+const baseSchema = z.object({
   title: z
     .string()
     .trim()
     .min(1, { error: () => i18n.t('items:validation.nameRequired') })
     .max(200, { error: () => i18n.t('items:validation.nameTooLong') }),
-  conditionGrade: z.enum(CONDITION_GRADE_VALUES, { error: () => i18n.t('items:validation.conditionRequired') }),
+  conditionGrade: z.enum(CONDITION_GRADE_VALUES, { error: () => i18n.t('items:validation.conditionRequired') }).nullish(),
   // Kept as text while editing so partial input like "12." isn't mangled.
   estimatedValue: z
     .string()
@@ -25,7 +34,10 @@ export const itemFormSchema = z.object({
   tags: z.array(z.object({ categoryId: z.string(), valueId: z.string() })),
 });
 
-export type ItemFormValues = z.infer<typeof itemFormSchema>;
+/** The physical-collection rules (condition required). */
+export const itemFormSchema = itemFormSchemaFor({ requireCondition: true });
+
+export type ItemFormValues = z.infer<typeof baseSchema>;
 
 export function formValuesFromItem(item: Item): ItemFormValues {
   return {
@@ -52,7 +64,7 @@ export function requestFromFormValues(values: ItemFormValues): Omit<CreateItemRe
   const notes = values.notes.trim();
   return {
     title: values.title.trim(),
-    conditionGrade: values.conditionGrade,
+    conditionGrade: values.conditionGrade ?? null,
     estimatedValue: values.estimatedValue === '' ? null : Number(values.estimatedValue),
     notes: notes === '' ? null : notes,
     isOpenToTrade: values.isOpenToTrade,

@@ -93,13 +93,32 @@ components:
             Apple only shares the user's name on the very first sign-in and
             never puts it in the identity token, so the app forwards it here.
 
+    CollectionVisibility:
+      type: string
+      enum: [public, private]
+      description: Private collections are visible only to their owner.
+
+    CollectionItemKind:
+      type: string
+      enum: [physical, digital]
+      description: >
+        Physical items must have a condition grade; for digital items (game
+        keys, digital cards, ...) it's optional.
+
     Collection:
       type: object
-      required: [id, userId, name, itemCount, totalEstimatedValue, coverPhotoUrl, createdAt]
+      required: [id, userId, name, visibility, isTradeable, itemKind, itemCount, totalEstimatedValue, coverPhotoUrl, createdAt]
       properties:
         id: { type: string }
         userId: { type: string }
         name: { type: string }
+        visibility: { $ref: '#/components/schemas/CollectionVisibility' }
+        isTradeable:
+          type: boolean
+          description: >
+            Whether items in this collection can be offered for trade. Must be
+            false for private collections (nobody else can see the items).
+        itemKind: { $ref: '#/components/schemas/CollectionItemKind' }
         itemCount: { type: integer }
         totalEstimatedValue: { type: number }
         coverPhotoUrl:
@@ -191,15 +210,25 @@ components:
         categoryId: { type: string }
         valueId: { type: string }
 
-    CollectionNameRequest:
+    UpdateCollectionRequest:
       type: object
-      required: [name]
+      description: >
+        Partial update. Making a collection private or non-tradeable also
+        takes all of its items off trade (isOpenToTrade = false).
       properties:
         name: { type: string, minLength: 1, maxLength: 80 }
+        visibility: { $ref: '#/components/schemas/CollectionVisibility' }
+        isTradeable:
+          type: boolean
+          description: >
+            Whether items in this collection can be offered for trade. Must be
+            false for private collections (nobody else can see the items).
+        itemKind: { $ref: '#/components/schemas/CollectionItemKind' }
 
     CreateCollectionRequest:
       type: object
       required: [name]
+      description: Omitted settings default to public, tradeable, physical.
       properties:
         id:
           type: string
@@ -210,6 +239,13 @@ components:
             makes the request idempotent: repeating a create with the same id
             returns the existing resource (200) instead of a duplicate.
         name: { type: string, minLength: 1, maxLength: 80 }
+        visibility: { $ref: '#/components/schemas/CollectionVisibility' }
+        isTradeable:
+          type: boolean
+          description: >
+            Whether items in this collection can be offered for trade. Must be
+            false for private collections (nobody else can see the items).
+        itemKind: { $ref: '#/components/schemas/CollectionItemKind' }
 
     ConditionGrade:
       type: string
@@ -218,13 +254,18 @@ components:
     Item:
       type: object
       required: [id, collectionId, title, conditionGrade, isOpenToTrade, createdAt]
+      description: >
+        isOpenToTrade can only be true when the collection is tradeable.
       properties:
         id: { type: string }
         collectionId: { type: string }
         catalogItemId: { type: string, nullable: true }
         title: { type: string }
         notes: { type: string, nullable: true }
-        conditionGrade: { $ref: '#/components/schemas/ConditionGrade' }
+        conditionGrade:
+          allOf: [{ $ref: '#/components/schemas/ConditionGrade' }]
+          nullable: true
+          description: Required (non-null) for items in physical collections; optional for digital ones.
         estimatedValue: { type: number, nullable: true }
         isOpenToTrade: { type: boolean }
         tags:
@@ -251,7 +292,7 @@ components:
 
     CreateItemRequest:
       type: object
-      required: [title, conditionGrade]
+      required: [title]
       properties:
         id:
           type: string
@@ -264,7 +305,10 @@ components:
         catalogItemId: { type: string, nullable: true }
         title: { type: string }
         notes: { type: string, nullable: true }
-        conditionGrade: { $ref: '#/components/schemas/ConditionGrade' }
+        conditionGrade:
+          allOf: [{ $ref: '#/components/schemas/ConditionGrade' }]
+          nullable: true
+          description: Required (non-null) for items in physical collections; optional for digital ones.
         estimatedValue: { type: number, nullable: true }
         isOpenToTrade: { type: boolean, default: false }
         tags:
@@ -288,7 +332,10 @@ components:
         catalogItemId: { type: string, nullable: true }
         title: { type: string }
         notes: { type: string, nullable: true }
-        conditionGrade: { $ref: '#/components/schemas/ConditionGrade' }
+        conditionGrade:
+          allOf: [{ $ref: '#/components/schemas/ConditionGrade' }]
+          nullable: true
+          description: Required (non-null) for items in physical collections; optional for digital ones.
         estimatedValue: { type: number, nullable: true }
         isOpenToTrade: { type: boolean }
 
@@ -502,21 +549,21 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
     patch:
-      operationId: renameCollection
+      operationId: updateCollection
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/CollectionNameRequest' }
+            schema: { $ref: '#/components/schemas/UpdateCollectionRequest' }
       responses:
         '200':
-          description: Renamed
+          description: Updated
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Collection' }
         '400':
-          description: Invalid name
+          description: Invalid name or settings (e.g. private and tradeable)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }

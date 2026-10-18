@@ -12,6 +12,7 @@ import { applyView, sanitizeViewOptions, tagLabelsFor } from '../itemView';
 import { useCollectionUiStore, useViewOptions } from '../store';
 import { useTagCategories } from '../tagsApi';
 import { CollectionStatsCard } from '../components/CollectionStatsCard';
+import { CollectionBadges } from '../components/CollectionBadges';
 import { ItemGridTile, ItemListRow } from '../components/ItemCards';
 import { ViewOptionsSheet, type ViewOptionsSection } from '../components/ViewOptionsSheet';
 import { ViewToolbar } from '../components/ViewToolbar';
@@ -111,6 +112,7 @@ export function CollectionDetailScreen({ navigation, route }: Props) {
   const header = (
     <View style={{ gap: theme.spacing.lg, marginBottom: theme.spacing.md }}>
       <SyncStatusBanner />
+      {collection.data ? <CollectionBadges collection={collection.data} /> : null}
       <CollectionStatsCard collectionId={collectionId} />
       <View style={{ flexDirection: 'row', gap: theme.spacing.md }}>
         <View style={{ flex: 1 }}>

@@ -86,7 +86,7 @@ function comparator(sortBy: SortKey, direction: SortDirection, categories: TagCa
       case 'value':
         return item.estimatedValue ?? null;
       case 'condition':
-        return CONDITION_RANK.get(item.conditionGrade) ?? null;
+        return item.conditionGrade ? CONDITION_RANK.get(item.conditionGrade) ?? null : null;
       default:
         return null;
     }

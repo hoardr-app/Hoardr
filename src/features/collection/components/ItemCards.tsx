@@ -44,7 +44,7 @@ export function ItemListRow({ item, onPress, tagLabels = [] }: Props) {
               {tagLabels.map(label => (
                 <Badge key={label} label={label} tone="brand" />
               ))}
-              <Badge label={conditionLabel(item.conditionGrade)} />
+              {item.conditionGrade ? <Badge label={conditionLabel(item.conditionGrade)} /> : null}
               {item.isOpenToTrade ? <Badge label={t('openToTrade')} tone="success" /> : null}
             </View>
           </View>

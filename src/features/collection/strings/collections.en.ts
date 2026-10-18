@@ -48,6 +48,25 @@ export const collectionsEn = {
     deleteBody_one: "This also deletes the item in it, with their photos. This can’t be undone.",
     deleteBody_other: "This also deletes the {{count}} items in it, with their photos. This can’t be undone.",
     deleteBodyEmpty: "This can’t be undone.",
+    settings: {
+      heading: 'Settings',
+      private: 'Private collection',
+      privateHint: 'Only you can see it — a way to keep track of things for yourself.',
+      tradeable: 'Open for trading',
+      tradeableHint: 'Items in it can be offered to other collectors.',
+      tradeableBlockedPrivate: 'Private collections can’t be traded — nobody else can see their items.',
+      itemKind: 'Item type',
+      physical: 'Physical',
+      digital: 'Digital',
+      physicalHint: 'Physical items always have a condition.',
+      digitalHint: 'Digital items (game keys, digital cards, …) don’t need a condition.',
+      tradeOffWarning: 'Turning trading off takes every item in this collection off trade.',
+    },
+  },
+  badges: {
+    private: 'Private',
+    digital: 'Digital',
+    tradeable: 'Trading',
   },
   stats: {
     items: 'Items',
@@ -93,6 +112,7 @@ export const collectionsEn = {
   changes: {
     createCollection: 'Create collection “{{name}}”',
     renameCollection: 'Rename collection to “{{name}}”',
+    updateCollection: 'Update collection “{{name}}”',
     deleteCollection: 'Delete collection “{{name}}”',
     fallbackCollectionName: 'collection',
     addItem: 'Add “{{title}}”',

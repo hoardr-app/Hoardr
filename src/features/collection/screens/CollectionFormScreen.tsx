@@ -1,20 +1,29 @@
 import React, { useLayoutEffect } from 'react';
-import { Alert, ScrollView, View } from 'react-native';
+import { Alert, ScrollView, Switch, View } from 'react-native';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useTranslation } from 'react-i18next';
-import { Button, ErrorState, Skeleton, Text, TextField } from '@shared/components';
+import { Button, Chip, ErrorState, Skeleton, Text, TextField } from '@shared/components';
 import { useTheme } from '@shared/theme/ThemeProvider';
 import { apiErrorMessage } from '@shared/api/errors';
 import { i18n } from '@shared/i18n';
 import type { RootStackParamList } from '@app/navigation/RootNavigator';
-import { useCollection, useCreateCollection, useDeleteCollection, useRenameCollection } from '../api';
+import {
+  DEFAULT_COLLECTION_SETTINGS,
+  useCollection,
+  useCreateCollection,
+  useDeleteCollection,
+  useUpdateCollection,
+  type CollectionSettings,
+} from '../api';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'CollectionForm'>;
 
-// Mirrors the server rule (1-80 chars after trimming; uniqueness is checked server-side).
+// Mirrors the server rules (name: 1-80 chars after trimming, unique per user;
+// a private collection can't be tradeable — normalizeSettings enforces that
+// on save, and the switch is disabled while private).
 // Messages are functions so they're looked up when shown, not at import time.
 const schema = z.object({
   name: z
@@ -22,6 +31,9 @@ const schema = z.object({
     .trim()
     .min(1, { error: () => i18n.t('collections:form.nameRequired') })
     .max(80, { error: () => i18n.t('collections:form.nameTooLong') }),
+  visibility: z.enum(['public', 'private']),
+  isTradeable: z.boolean(),
+  itemKind: z.enum(['physical', 'digital']),
 });
 
 type FormValues = z.infer<typeof schema>;
@@ -51,13 +63,13 @@ function CreateCollection({ onCreated }: { onCreated: (collectionId: string) => 
   const { t } = useTranslation(['collections', 'common']);
   const create = useCreateCollection();
   return (
-    <NameForm
-      defaultName=""
+    <CollectionForm
+      defaultValues={{ name: '', ...DEFAULT_COLLECTION_SETTINGS }}
       intro={t('form.intro')}
       submitLabel={t('form.create')}
       submitting={create.isPending}
       submitError={create.isError ? apiErrorMessage(create.error) : null}
-      onSubmit={({ name }) => create.mutate(name, { onSuccess: c => onCreated(c.id) })}
+      onSubmit={values => create.mutate(values, { onSuccess: c => onCreated(c.id) })}
     />
   );
 }
@@ -66,7 +78,7 @@ function EditCollection({ collectionId, onSaved, onDeleted }: { collectionId: st
   const theme = useTheme();
   const { t } = useTranslation(['collections', 'common']);
   const collection = useCollection(collectionId);
-  const rename = useRenameCollection(collectionId);
+  const update = useUpdateCollection(collectionId);
   const remove = useDeleteCollection(collectionId);
 
   if (collection.isError) {
@@ -80,7 +92,7 @@ function EditCollection({ collectionId, onSaved, onDeleted }: { collectionId: st
     );
   }
 
-  const { name, itemCount } = collection.data;
+  const { name, itemCount, visibility, isTradeable, itemKind } = collection.data;
   const confirmDelete = () =>
     Alert.alert(
       t('form.deleteTitle', { name }),
@@ -92,20 +104,23 @@ function EditCollection({ collectionId, onSaved, onDeleted }: { collectionId: st
     );
 
   return (
-    <NameForm
-      defaultName={name}
+    <CollectionForm
+      defaultValues={{ name, visibility, isTradeable, itemKind }}
+      wasTradeable={isTradeable && itemCount > 0}
       submitLabel={t('common:actions.save')}
-      submitting={rename.isPending}
-      submitError={rename.isError ? apiErrorMessage(rename.error) : remove.isError ? apiErrorMessage(remove.error) : null}
-      onSubmit={values => rename.mutate(values.name, { onSuccess: onSaved })}
+      submitting={update.isPending}
+      submitError={update.isError ? apiErrorMessage(update.error) : remove.isError ? apiErrorMessage(remove.error) : null}
+      onSubmit={values => update.mutate(values, { onSuccess: onSaved })}
       footer={<Button label={t('form.delete')} variant="danger" loading={remove.isPending} onPress={confirmDelete} />}
     />
   );
 }
 
-type NameFormProps = {
-  defaultName: string;
+type CollectionFormProps = {
+  defaultValues: { name: string } & CollectionSettings;
   intro?: string;
+  /** Editing a tradeable collection that has items — warn before trading is turned off. */
+  wasTradeable?: boolean;
   submitLabel: string;
   submitting: boolean;
   submitError: string | null;
@@ -113,15 +128,55 @@ type NameFormProps = {
   footer?: React.ReactNode;
 };
 
-function NameForm({ defaultName, intro, submitLabel, submitting, submitError, onSubmit, footer }: NameFormProps) {
+/** A labelled switch row with an explanation underneath. */
+function SettingSwitch({
+  label,
+  hint,
+  value,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  hint: string;
+  value: boolean;
+  disabled?: boolean;
+  onChange: (value: boolean) => void;
+}) {
+  const theme = useTheme();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing.md, opacity: disabled ? 0.6 : 1 }}>
+      <View style={{ flex: 1, gap: theme.spacing.xxs }}>
+        <Text>{label}</Text>
+        <Text variant="caption" color="secondary">
+          {hint}
+        </Text>
+      </View>
+      <Switch
+        accessibilityLabel={label}
+        accessibilityHint={hint}
+        value={value}
+        disabled={disabled}
+        onValueChange={onChange}
+        trackColor={{ true: theme.colors.brand, false: theme.colors.border }}
+      />
+    </View>
+  );
+}
+
+function CollectionForm({ defaultValues, intro, wasTradeable, submitLabel, submitting, submitError, onSubmit, footer }: CollectionFormProps) {
   const theme = useTheme();
   const { t } = useTranslation(['collections', 'common']);
   const {
     control,
     handleSubmit,
+    watch,
+    setValue,
     formState: { errors },
-  } = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: { name: defaultName } });
+  } = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues });
   const submit = () => void handleSubmit(onSubmit)();
+  const isPrivate = watch('visibility') === 'private';
+  const isTradeable = watch('isTradeable') && !isPrivate;
+  const itemKind = watch('itemKind');
 
   return (
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: theme.spacing.lg, gap: theme.spacing.lg }}>
@@ -133,7 +188,7 @@ function NameForm({ defaultName, intro, submitLabel, submitting, submitError, on
           <TextField
             label={t('form.nameLabel')}
             placeholder={t('form.namePlaceholder')}
-            autoFocus
+            autoFocus={!defaultValues.name}
             returnKeyType="done"
             value={field.value}
             onChangeText={field.onChange}
@@ -143,6 +198,47 @@ function NameForm({ defaultName, intro, submitLabel, submitting, submitError, on
           />
         )}
       />
+
+      <View style={{ gap: theme.spacing.lg }}>
+        <Text variant="body" style={{ fontWeight: theme.typography.weights.bold }} accessibilityRole="header">
+          {t('form.settings.heading')}
+        </Text>
+
+        <SettingSwitch
+          label={t('form.settings.private')}
+          hint={t('form.settings.privateHint')}
+          value={isPrivate}
+          onChange={makePrivate => {
+            setValue('visibility', makePrivate ? 'private' : 'public');
+            if (makePrivate) setValue('isTradeable', false);
+          }}
+        />
+
+        <SettingSwitch
+          label={t('form.settings.tradeable')}
+          hint={isPrivate ? t('form.settings.tradeableBlockedPrivate') : t('form.settings.tradeableHint')}
+          value={isTradeable}
+          disabled={isPrivate}
+          onChange={value => setValue('isTradeable', value)}
+        />
+        {wasTradeable && !isTradeable ? (
+          <Text variant="caption" color="danger">
+            {t('form.settings.tradeOffWarning')}
+          </Text>
+        ) : null}
+
+        <View style={{ gap: theme.spacing.xs }}>
+          <Text>{t('form.settings.itemKind')}</Text>
+          <View style={{ flexDirection: 'row', gap: theme.spacing.sm }} accessibilityRole="radiogroup" accessibilityLabel={t('form.settings.itemKind')}>
+            <Chip label={t('form.settings.physical')} selected={itemKind === 'physical'} onPress={() => setValue('itemKind', 'physical')} />
+            <Chip label={t('form.settings.digital')} selected={itemKind === 'digital'} onPress={() => setValue('itemKind', 'digital')} />
+          </View>
+          <Text variant="caption" color="secondary">
+            {itemKind === 'digital' ? t('form.settings.digitalHint') : t('form.settings.physicalHint')}
+          </Text>
+        </View>
+      </View>
+
       {submitError ? <Text color="danger">{submitError}</Text> : null}
       <Button label={submitLabel} loading={submitting} onPress={submit} />
       {footer ? <View style={{ marginTop: theme.spacing.xl }}>{footer}</View> : null}

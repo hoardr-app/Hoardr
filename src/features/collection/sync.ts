@@ -3,7 +3,7 @@ import { apiClient } from '@shared/api/client';
 import { apiErrorMessage } from '@shared/api/errors';
 import { i18n } from '@shared/i18n';
 import { configureOutbox, enqueue, outboxReady, pendingOps, type OutboxOp } from '@shared/offline/outbox';
-import type { Collection, Item, UpdateItemRequest } from './api';
+import type { Collection, Item, UpdateCollectionRequest, UpdateItemRequest } from './api';
 import type { TagCategory, TagValue } from './tagsApi';
 
 // Offline-first writes for collections, items and tags.
@@ -20,6 +20,9 @@ import type { TagCategory, TagValue } from './tagsApi';
 
 export type CollectionOp =
   | { type: 'collection.create'; payload: { collection: Collection } }
+  | { type: 'collection.update'; payload: { collectionId: string; patch: UpdateCollectionRequest } }
+  // Legacy (pre-settings builds queued renames as their own op); still
+  // applied/sent so a queue saved by an older build isn't lost.
   | { type: 'collection.rename'; payload: { collectionId: string; name: string } }
   | { type: 'collection.delete'; payload: { collectionId: string } }
   | { type: 'item.create'; payload: { item: Item } }
@@ -69,6 +72,13 @@ function stripTags(item: Item, drop: (t: { categoryId: string; valueId: string }
   return item.tags?.some(drop) ? { ...item, tags: item.tags.filter(t => !drop(t)) } : item;
 }
 
+/** Making a collection non-tradeable takes all its items off trade (the server does the same). */
+function stopsTrading(op: CollectionOp, collectionId: string) {
+  return op.type === 'collection.update' && op.payload.collectionId === collectionId && op.payload.patch.isTradeable === false;
+}
+
+const offTrade = (item: Item): Item => (item.isOpenToTrade ? { ...item, isOpenToTrade: false } : item);
+
 /** itemCount / totalEstimatedValue change for collection `id` when `before` becomes `after` (either may be absent). */
 function aggregateDelta(collectionId: string, before: Item | null, after: Item | null) {
   const inBefore = before?.collectionId === collectionId;
@@ -113,6 +123,7 @@ export function reduce(target: Target, data: Data, op: CollectionOp): Data | typ
       if (!list) return data;
       if (op.type === 'collection.create') list = upsert(list, op.payload.collection, 'start');
       if (op.type === 'collection.rename') list = list.map(c => (c.id === op.payload.collectionId ? { ...c, name: op.payload.name } : c));
+      if (op.type === 'collection.update') list = list.map(c => (c.id === op.payload.collectionId ? { ...c, ...op.payload.patch } : c));
       if (op.type === 'collection.delete') list = list.filter(c => c.id !== op.payload.collectionId);
       if (change) list = list.map(c => withAggregates(c, change.before, change.after));
       return list;
@@ -125,6 +136,7 @@ export function reduce(target: Target, data: Data, op: CollectionOp): Data | typ
       const collection = data as Collection;
       if (op.type === 'collection.delete' && op.payload.collectionId === collectionId) return REMOVED;
       if (op.type === 'collection.rename' && op.payload.collectionId === collectionId) return { ...collection, name: op.payload.name };
+      if (op.type === 'collection.update' && op.payload.collectionId === collectionId) return { ...collection, ...op.payload.patch };
       return change ? withAggregates(collection, change.before, change.after) : collection;
     }
 
@@ -142,6 +154,7 @@ export function reduce(target: Target, data: Data, op: CollectionOp): Data | typ
         const { categoryId } = op.payload;
         list = list.map(i => stripTags(i, t => t.categoryId === categoryId));
       }
+      if (stopsTrading(op, collectionId)) list = list.map(offTrade);
       if (op.type === 'tagValue.delete' && op.payload.collectionId === collectionId) {
         const { valueId } = op.payload;
         list = list.map(i => stripTags(i, t => t.valueId === valueId));
@@ -201,6 +214,7 @@ export function reduce(target: Target, data: Data, op: CollectionOp): Data | typ
       if (op.type === 'item.update' && op.payload.after.id === itemId) return { ...op.payload.after, photos: item.photos };
       if (op.type === 'item.delete' && op.payload.item.id === itemId) return REMOVED;
       if (op.type === 'collection.delete' && item.collectionId === op.payload.collectionId) return REMOVED;
+      if (stopsTrading(op, item.collectionId)) return offTrade(item);
       if (op.type === 'tagCategory.delete' && item.collectionId === op.payload.collectionId) {
         return stripTags(item, t => t.categoryId === op.payload.categoryId);
       }
@@ -313,9 +327,14 @@ async function execute(raw: OutboxOp) {
   const op = raw as unknown as CollectionOp;
   switch (op.type) {
     case 'collection.create': {
-      const { id, name } = op.payload.collection;
-      return send(apiClient.POST('/collections', { body: { id, name } }));
+      const { id, name, visibility, isTradeable, itemKind } = op.payload.collection;
+      // Settings may be missing on ops queued by a pre-settings build; the API then uses its defaults.
+      return send(apiClient.POST('/collections', { body: { id, name, visibility, isTradeable, itemKind } }));
     }
+    case 'collection.update':
+      return send(
+        apiClient.PATCH('/collections/{collectionId}', { params: { path: { collectionId: op.payload.collectionId } }, body: op.payload.patch }),
+      );
     case 'collection.rename':
       return send(apiClient.PATCH('/collections/{collectionId}', { params: { path: { collectionId: op.payload.collectionId } }, body: { name: op.payload.name } }));
     case 'collection.delete':

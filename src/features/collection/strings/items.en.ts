@@ -56,6 +56,8 @@ export const itemsEn = {
     name: 'Name',
     namePlaceholder: 'e.g. Pokémon Base Set Charizard',
     condition: 'Condition',
+    conditionOptional: 'Condition (optional)',
+    notTradeable: 'This collection isn’t open for trading, so its items can’t be offered.',
     estimatedValue: 'Estimated value (USD, optional)',
     notes: 'Notes (optional)',
     notesPlaceholder: 'Edition, flaws, where you found it…',

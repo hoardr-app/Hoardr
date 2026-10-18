@@ -204,7 +204,7 @@ export function ItemDetailScreen({ navigation, route }: Props) {
           </Text>
           <CollectionLink collectionId={data.collectionId} onPress={() => navigation.popTo('CollectionDetail', { collectionId: data.collectionId })} />
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.xs }}>
-            <Badge label={conditionLabel(data.conditionGrade)} tone="brand" />
+            {data.conditionGrade ? <Badge label={conditionLabel(data.conditionGrade)} tone="brand" /> : null}
             {data.isOpenToTrade ? <Badge label={t('openToTrade')} tone="success" /> : null}
           </View>
         </View>

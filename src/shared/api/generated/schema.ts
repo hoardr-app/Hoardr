@@ -100,7 +100,7 @@ export interface paths {
         delete: operations["deleteCollection"];
         options?: never;
         head?: never;
-        patch: operations["renameCollection"];
+        patch: operations["updateCollection"];
         trace?: never;
     };
     "/collections/{collectionId}/items": {
@@ -358,10 +358,24 @@ export interface components {
             /** @description Apple only shares the user's name on the very first sign-in and never puts it in the identity token, so the app forwards it here. */
             displayName?: string | null;
         };
+        /**
+         * @description Private collections are visible only to their owner.
+         * @enum {string}
+         */
+        CollectionVisibility: "public" | "private";
+        /**
+         * @description Physical items must have a condition grade; for digital items (game keys, digital cards, ...) it's optional.
+         * @enum {string}
+         */
+        CollectionItemKind: "physical" | "digital";
         Collection: {
             id: string;
             userId: string;
             name: string;
+            visibility: components["schemas"]["CollectionVisibility"];
+            /** @description Whether items in this collection can be offered for trade. Must be false for private collections (nobody else can see the items). */
+            isTradeable: boolean;
+            itemKind: components["schemas"]["CollectionItemKind"];
             itemCount: number;
             totalEstimatedValue: number;
             /** @description First photo of the most recently added item that has one. */
@@ -413,9 +427,15 @@ export interface components {
             categoryId: string;
             valueId: string;
         };
-        CollectionNameRequest: {
-            name: string;
+        /** @description Partial update. Making a collection private or non-tradeable also takes all of its items off trade (isOpenToTrade = false). */
+        UpdateCollectionRequest: {
+            name?: string;
+            visibility?: components["schemas"]["CollectionVisibility"];
+            /** @description Whether items in this collection can be offered for trade. Must be false for private collections (nobody else can see the items). */
+            isTradeable?: boolean;
+            itemKind?: components["schemas"]["CollectionItemKind"];
         };
+        /** @description Omitted settings default to public, tradeable, physical. */
         CreateCollectionRequest: {
             /**
              * Format: uuid
@@ -423,16 +443,22 @@ export interface components {
              */
             id?: string;
             name: string;
+            visibility?: components["schemas"]["CollectionVisibility"];
+            /** @description Whether items in this collection can be offered for trade. Must be false for private collections (nobody else can see the items). */
+            isTradeable?: boolean;
+            itemKind?: components["schemas"]["CollectionItemKind"];
         };
         /** @enum {string} */
         ConditionGrade: "sealed" | "mint" | "near_mint" | "good" | "played" | "loose" | "signed";
+        /** @description isOpenToTrade can only be true when the collection is tradeable. */
         Item: {
             id: string;
             collectionId: string;
             catalogItemId?: string | null;
             title: string;
             notes?: string | null;
-            conditionGrade: components["schemas"]["ConditionGrade"];
+            /** @description Required (non-null) for items in physical collections; optional for digital ones. */
+            conditionGrade: components["schemas"]["ConditionGrade"] | null;
             estimatedValue?: number | null;
             isOpenToTrade: boolean;
             /** @description At most one entry per category; categories belong to the item's collection. */
@@ -460,7 +486,8 @@ export interface components {
             catalogItemId?: string | null;
             title: string;
             notes?: string | null;
-            conditionGrade: components["schemas"]["ConditionGrade"];
+            /** @description Required (non-null) for items in physical collections; optional for digital ones. */
+            conditionGrade?: components["schemas"]["ConditionGrade"] | null;
             estimatedValue?: number | null;
             /** @default false */
             isOpenToTrade: boolean;
@@ -475,7 +502,8 @@ export interface components {
             catalogItemId?: string | null;
             title?: string;
             notes?: string | null;
-            conditionGrade?: components["schemas"]["ConditionGrade"];
+            /** @description Required (non-null) for items in physical collections; optional for digital ones. */
+            conditionGrade?: components["schemas"]["ConditionGrade"] | null;
             estimatedValue?: number | null;
             isOpenToTrade?: boolean;
         };
@@ -791,7 +819,7 @@ export interface operations {
             };
         };
     };
-    renameCollection: {
+    updateCollection: {
         parameters: {
             query?: never;
             header?: never;
@@ -802,11 +830,11 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CollectionNameRequest"];
+                "application/json": components["schemas"]["UpdateCollectionRequest"];
             };
         };
         responses: {
-            /** @description Renamed */
+            /** @description Updated */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -815,7 +843,7 @@ export interface operations {
                     "application/json": components["schemas"]["Collection"];
                 };
             };
-            /** @description Invalid name */
+            /** @description Invalid name or settings (e.g. private and tradeable) */
             400: {
                 headers: {
                     [name: string]: unknown;

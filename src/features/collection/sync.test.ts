@@ -13,6 +13,9 @@ const lego: Collection = {
   id: 'col_lego',
   userId: 'u1',
   name: 'LEGO',
+  visibility: 'public',
+  isTradeable: true,
+  itemKind: 'physical',
   itemCount: 1,
   totalEstimatedValue: 85,
   coverPhotoUrl: null,
@@ -111,7 +114,7 @@ test('back online: ops are sent in order, with the same client ids, then data is
     'POST /tag-categories/tc-rarity/values',
     `POST /collections/${ID.col}/items`,
   ]);
-  expect(writes[0].body).toEqual({ id: ID.col, name: 'Pokémon' });
+  expect(writes[0].body).toEqual({ id: ID.col, name: 'Pokémon', visibility: 'public', isTradeable: true, itemKind: 'physical' });
   expect(writes[3].body).toMatchObject({ id: ID.item, tags: [{ categoryId: 'tc-rarity', valueId: 'tv-holo' }] });
   expect(useOutboxStore.getState().status).toBe('idle');
 });
@@ -159,6 +162,26 @@ test('moving an item updates both collections and clears its tags', async () => 
   expect(qc.getQueryData<Item[]>(['collections', 'col_lego', 'items'])![0]).toMatchObject({ id: ID.item, tags: [] });
   const counts = Object.fromEntries(qc.getQueryData<Collection[]>(COLLECTIONS)!.map(c => [c.name, c.itemCount]));
   expect(counts).toEqual({ Pokémon: 0, LEGO: 2 });
+});
+
+test('turning trading off takes the collection’s items off trade locally, like the server does', async () => {
+  await offlineSession();
+  const before = qc.getQueryData<Item>(['items', ID.item])!;
+  await commit(qc, {
+    type: 'item.update',
+    payload: { before, after: { ...before, isOpenToTrade: true }, patch: { isOpenToTrade: true } },
+    description: 'Offer',
+  });
+
+  await commit(qc, {
+    type: 'collection.update',
+    payload: { collectionId: ID.col, patch: { name: 'Pokémon', visibility: 'private', isTradeable: false, itemKind: 'digital' } },
+    description: 'Make private',
+  });
+
+  expect(qc.getQueryData<Collection[]>(COLLECTIONS)![0]).toMatchObject({ visibility: 'private', isTradeable: false, itemKind: 'digital' });
+  expect(qc.getQueryData<Item>(['items', ID.item])?.isOpenToTrade).toBe(false);
+  expect(qc.getQueryData<Item[]>(['collections', ID.col, 'items'])![0].isOpenToTrade).toBe(false);
 });
 
 test('a network failure keeps the op queued and retries; a 4xx is reported and dropped', async () => {

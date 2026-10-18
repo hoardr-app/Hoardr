@@ -18,6 +18,9 @@ export const CONDITION_GRADES: readonly { value: ConditionGrade }[] = [
 
 export const CONDITION_GRADE_VALUES = CONDITION_GRADES.map(g => g.value) as [ConditionGrade, ...ConditionGrade[]];
 
-export function conditionLabel(grade: ConditionGrade): string {
-  return i18n.t(`items:condition.${grade}`);
+/** Null for items without a condition (allowed in digital collections). */
+export function conditionLabel(grade: ConditionGrade): string;
+export function conditionLabel(grade: ConditionGrade | null | undefined): string | null;
+export function conditionLabel(grade: ConditionGrade | null | undefined): string | null {
+  return grade ? i18n.t(`items:condition.${grade}`) : null;
 }

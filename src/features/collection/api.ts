@@ -13,6 +13,16 @@ export type Item = components['schemas']['Item'];
 export type ItemPhoto = components['schemas']['ItemPhoto'];
 export type CreateItemRequest = components['schemas']['CreateItemRequest'];
 export type UpdateItemRequest = components['schemas']['UpdateItemRequest'];
+export type UpdateCollectionRequest = components['schemas']['UpdateCollectionRequest'];
+export type CollectionSettings = Pick<Collection, 'visibility' | 'isTradeable' | 'itemKind'>;
+
+/** What new collections (and the create form) start as — matches the API's defaults. */
+export const DEFAULT_COLLECTION_SETTINGS: CollectionSettings = { visibility: 'public', isTradeable: true, itemKind: 'physical' };
+
+/** Private collections can't be traded (nobody else sees the items) — enforced here and by the server. */
+export function normalizeSettings(settings: CollectionSettings): CollectionSettings {
+  return settings.visibility === 'private' ? { ...settings, isTradeable: false } : settings;
+}
 export type CatalogItem = components['schemas']['CatalogItem'];
 // Query keys: everything under ['collections'] is collection-level data (the
 // list, one collection, its items, its tag categories); ['items', id] is a
@@ -78,12 +88,13 @@ export function useCreateCollection() {
 
   return useMutation({
     ...LOCAL_WRITE,
-    mutationFn: async (name: string) => {
+    mutationFn: async ({ name, ...settings }: { name: string } & CollectionSettings) => {
       assertUniqueName((queryClient.getQueryData<Collection[]>(keys.collections) ?? []).map(c => c.name), name);
       const collection: Collection = {
         id: uuidv4(),
         userId: '',
         name,
+        ...normalizeSettings(settings),
         itemCount: 0,
         totalEstimatedValue: 0,
         coverPhotoUrl: null,
@@ -95,15 +106,21 @@ export function useCreateCollection() {
   });
 }
 
-export function useRenameCollection(collectionId: string) {
+/** Saves the name and settings. Turning trading off takes every item in the collection off trade. */
+export function useUpdateCollection(collectionId: string) {
   const queryClient = useQueryClient();
 
   return useMutation({
     ...LOCAL_WRITE,
-    mutationFn: async (name: string) => {
+    mutationFn: async ({ name, ...settings }: { name: string } & CollectionSettings) => {
       const others = (queryClient.getQueryData<Collection[]>(keys.collections) ?? []).filter(c => c.id !== collectionId);
       assertUniqueName(others.map(c => c.name), name);
-      await commit(queryClient, { type: 'collection.rename', payload: { collectionId, name }, description: i18n.t('collections:changes.renameCollection', { name }) });
+      const patch: UpdateCollectionRequest = { name, ...normalizeSettings(settings) };
+      await commit(queryClient, {
+        type: 'collection.update',
+        payload: { collectionId, patch },
+        description: i18n.t('collections:changes.updateCollection', { name }),
+      });
     },
   });
 }
@@ -143,6 +160,14 @@ export function useItems(collectionId: string | undefined) {
       ),
     enabled: !!collectionId,
   });
+}
+
+/** Unknown collections count as tradeable; the server has the final say. */
+function isTradeableCollection(queryClient: QueryClient, collectionId: string): boolean {
+  const collection =
+    queryClient.getQueryData<Collection>(keys.collection(collectionId)) ??
+    queryClient.getQueryData<Collection[]>(keys.collections)?.find(c => c.id === collectionId);
+  return collection?.isTradeable ?? true;
 }
 
 /** Look an item up wherever it's saved locally (its own query, or any collection's item list). */
@@ -189,9 +214,10 @@ export function useCreateItem(collectionId: string | undefined) {
         catalogItemId: body.catalogItemId ?? null,
         title: body.title,
         notes: body.notes ?? null,
-        conditionGrade: body.conditionGrade,
+        conditionGrade: body.conditionGrade ?? null,
         estimatedValue: body.estimatedValue ?? null,
-        isOpenToTrade: body.isOpenToTrade ?? false,
+        // Only tradeable collections can have items on offer (the server enforces this too).
+        isOpenToTrade: (body.isOpenToTrade ?? false) && isTradeableCollection(queryClient, collectionId!),
         tags: body.tags ?? [],
         photos: [],
         createdAt: new Date().toISOString(),
@@ -211,9 +237,11 @@ export function useUpdateItem(itemId: string) {
       const before = findItem(queryClient, itemId);
       if (!before) throw localError('not_found', i18n.t('collections:errors.itemNotOnDevice'));
       const moved = patch.collectionId !== undefined && patch.collectionId !== before.collectionId;
+      const targetCollectionId = patch.collectionId ?? before.collectionId;
       const after = {
         ...before,
         ...patch,
+        isOpenToTrade: (patch.isOpenToTrade ?? before.isOpenToTrade) && isTradeableCollection(queryClient, targetCollectionId),
         // Tag categories are per collection, so a move clears tags (the server does the same).
         tags: patch.tags ?? (moved ? [] : before.tags),
       } as Item;

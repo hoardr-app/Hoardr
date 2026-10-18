@@ -13,7 +13,7 @@ function setup(params: Props['route']['params']) {
   return { navigation, utils };
 }
 
-const lego = { id: 'col_1', userId: 'u1', name: 'LEGO Star Wars', itemCount: 0, totalEstimatedValue: 0, coverPhotoUrl: null, createdAt: '2026-10-18T00:00:00Z' };
+const lego = { id: 'col_1', userId: 'u1', name: 'LEGO Star Wars', visibility: 'public', isTradeable: true, itemKind: 'physical', itemCount: 0, totalEstimatedValue: 0, coverPhotoUrl: null, createdAt: '2026-10-18T00:00:00Z' };
 const nintendo = { ...lego, id: 'col_2', name: 'Nintendo Switch Games' };
 
 const createdItem = {
@@ -168,4 +168,26 @@ test('tags: pick an existing value and create a new one inline', async () => {
   });
   // Let the post-create refetch of the categories settle inside the test.
   await waitFor(() => expect(calls.filter(c => c.path === '/collections/col_1/tag-categories').length).toBeGreaterThan(1));
+});
+
+test('digital, non-tradeable collection: condition is optional and trading isn’t offered', async () => {
+  const steam = { ...lego, id: 'col_steam', name: 'Steam Library', visibility: 'private', isTradeable: false, itemKind: 'digital' };
+  const calls = mockApi({
+    'GET /collections/{id}': { body: steam },
+    'GET /collections/{id}/tag-categories': { body: { data: [] } },
+    'POST /collections/{id}/items': { status: 201, body: { ...createdItem, collectionId: 'col_steam', conditionGrade: null } },
+  });
+  const { navigation, utils } = setup({ collectionId: 'col_steam' });
+  const { findByText, getByLabelText, getByRole, getByText, queryByRole } = await utils;
+
+  expect(await findByText('Condition (optional)')).toBeTruthy();
+  expect(queryByRole('switch', { name: 'Open to trade' })).toBeNull();
+  expect(getByText('This collection isn’t open for trading, so its items can’t be offered.')).toBeTruthy();
+
+  await fireEvent.changeText(getByLabelText('Name'), 'Hollow Knight');
+  await fireEvent.press(getByRole('button', { name: 'Add to collection' }));
+
+  await waitFor(() => expect(navigation.replace).toHaveBeenCalled());
+  await waitFor(() => expect(calls.find(c => c.method === 'POST')).toBeDefined());
+  expect(calls.find(c => c.method === 'POST')?.body).toMatchObject({ title: 'Hollow Knight', conditionGrade: null, isOpenToTrade: false });
 });

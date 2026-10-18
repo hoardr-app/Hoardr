@@ -16,6 +16,7 @@ const {
   catalogByBarcode,
   seedUser,
   seedCollection,
+  DEFAULT_COLLECTION_SETTINGS,
   seedItem,
 } = require('./data/store');
 const { issueTokens, publicUser, requireAuth } = require('./auth');
@@ -64,6 +65,32 @@ function serializeCollection(collection, req) {
     totalEstimatedValue: list.reduce((sum, i) => sum + (i.estimatedValue ?? 0), 0),
     coverPhotoUrl: cover ? `${publicBaseUrl(req)}/mock-s3/${cover.key}` : null,
   };
+}
+
+const VISIBILITIES = ['public', 'private'];
+const ITEM_KINDS = ['physical', 'digital'];
+
+// Merges the settings in `body` over `current`; sends a 400 and returns null if invalid.
+function resolveSettings(req, res, current) {
+  const body = req.body || {};
+  const next = {
+    visibility: 'visibility' in body ? body.visibility : current.visibility,
+    isTradeable: 'isTradeable' in body ? body.isTradeable : current.isTradeable,
+    itemKind: 'itemKind' in body ? body.itemKind : current.itemKind,
+  };
+  const errors = {};
+  if (!VISIBILITIES.includes(next.visibility)) errors.visibility = VISIBILITIES.join(' | ');
+  if (typeof next.isTradeable !== 'boolean') errors.isTradeable = 'boolean';
+  if (!ITEM_KINDS.includes(next.itemKind)) errors.itemKind = ITEM_KINDS.join(' | ');
+  if (Object.keys(errors).length) {
+    badRequest(res, 'Collection settings are invalid', errors);
+    return null;
+  }
+  if (next.visibility === 'private' && next.isTradeable) {
+    badRequest(res, "A private collection can't be open for trading — nobody else can see its items.", { isTradeable: 'private' });
+    return null;
+  }
+  return next;
 }
 
 // Returns the trimmed name, or sends a 400/409 and returns null.
@@ -195,13 +222,23 @@ function ownedItem(req, res) {
   return item;
 }
 
-function validateItemFields(body, { partial }) {
+// `collection` is the one the item is (or ends up) in: physical items need a
+// condition, and only tradeable collections allow isOpenToTrade.
+function validateItemFields(body, { partial, collection }) {
   const errors = {};
   if (!partial || 'title' in body) {
     if (typeof body.title !== 'string' || body.title.trim().length === 0) errors.title = 'required';
   }
   if (!partial || 'conditionGrade' in body) {
-    if (!CONDITION_GRADES.includes(body.conditionGrade)) errors.conditionGrade = `one of ${CONDITION_GRADES.join(', ')}`;
+    const grade = body.conditionGrade ?? null;
+    if (grade === null) {
+      if (collection.itemKind === 'physical') errors.conditionGrade = 'required for physical items';
+    } else if (!CONDITION_GRADES.includes(grade)) {
+      errors.conditionGrade = `one of ${CONDITION_GRADES.join(', ')}`;
+    }
+  }
+  if (body.isOpenToTrade === true && !collection.isTradeable) {
+    errors.isOpenToTrade = 'this collection is not open for trading';
   }
   if ('estimatedValue' in body && body.estimatedValue !== null) {
     if (typeof body.estimatedValue !== 'number' || body.estimatedValue < 0) errors.estimatedValue = 'non-negative number or null';
@@ -302,7 +339,9 @@ router.post('/collections', requireAuth, (req, res) => {
   if (resolved.replay) return res.json(serializeCollection(resolved.replay, req));
   const name = validCollectionName(req, res);
   if (!name) return;
-  res.status(201).json(serializeCollection(seedCollection(req.userId, name, resolved.id), req));
+  const settings = resolveSettings(req, res, DEFAULT_COLLECTION_SETTINGS);
+  if (!settings) return;
+  res.status(201).json(serializeCollection(seedCollection(req.userId, name, resolved.id, settings), req));
 });
 
 router.get('/collections/:collectionId', requireAuth, (req, res) => {
@@ -314,9 +353,20 @@ router.get('/collections/:collectionId', requireAuth, (req, res) => {
 router.patch('/collections/:collectionId', requireAuth, (req, res) => {
   const collection = ownedCollection(req, res);
   if (!collection) return;
-  const name = validCollectionName(req, res, { exceptId: collection.id });
-  if (!name) return;
-  collection.name = name;
+  let name = collection.name;
+  if ('name' in (req.body || {})) {
+    name = validCollectionName(req, res, { exceptId: collection.id });
+    if (!name) return;
+  }
+  const settings = resolveSettings(req, res, collection);
+  if (!settings) return;
+  Object.assign(collection, { name }, settings);
+  // Not tradeable (or private) any more: nothing in it can stay on offer.
+  if (!collection.isTradeable) {
+    itemsIn(collection.id).forEach(i => {
+      i.isOpenToTrade = false;
+    });
+  }
   res.json(serializeCollection(collection, req));
 });
 
@@ -481,7 +531,7 @@ router.post('/collections/:collectionId/items', requireAuth, (req, res) => {
   if (!resolved) return;
   if (resolved.replay) return res.json(serializeItem(resolved.replay, req));
   const body = req.body || {};
-  const errors = validateItemFields(body, { partial: false });
+  const errors = validateItemFields(body, { partial: false, collection });
   if (errors) return badRequest(res, 'Item is invalid', errors);
   const tags = body.tags ?? [];
   const tagError = invalidTags(tags, collection.id);
@@ -489,6 +539,7 @@ router.post('/collections/:collectionId/items', requireAuth, (req, res) => {
   const item = seedItem(collection.id, {
     ...(resolved.id ? { id: resolved.id } : {}),
     ...pickItemFields(body),
+    conditionGrade: body.conditionGrade ?? null,
     tags: tags.map(t => ({ categoryId: t.categoryId, valueId: t.valueId })),
   });
   res.status(201).json(serializeItem(item, req));
@@ -504,16 +555,20 @@ router.patch('/items/:itemId', requireAuth, (req, res) => {
   const item = ownedItem(req, res);
   if (!item) return;
   const body = req.body || {};
-  const errors = validateItemFields(body, { partial: true });
-  if (errors) return badRequest(res, 'Item is invalid', errors);
-  let targetCollectionId = item.collectionId;
+  let target = collections.get(item.collectionId);
   if ('collectionId' in body) {
-    const target = collections.get(body.collectionId);
+    target = collections.get(body.collectionId);
     if (!target || target.userId !== req.userId) {
       return badRequest(res, 'Target collection not found', { collectionId: 'unknown' });
     }
-    targetCollectionId = target.id;
   }
+  const targetCollectionId = target.id;
+  const errors = validateItemFields(body, { partial: true, collection: target }) ?? {};
+  // Moving a condition-less (digital) item into a physical collection needs a condition with it.
+  if (target.itemKind === 'physical' && !('conditionGrade' in body) && item.conditionGrade == null) {
+    errors.conditionGrade = 'required for physical items';
+  }
+  if (Object.keys(errors).length) return badRequest(res, 'Item is invalid', errors);
   if ('tags' in body) {
     const tagError = invalidTags(body.tags, targetCollectionId);
     if (tagError) return badRequest(res, tagError, { tags: 'invalid' });
@@ -527,6 +582,7 @@ router.patch('/items/:itemId', requireAuth, (req, res) => {
     item.tags = body.tags.map(t => ({ categoryId: t.categoryId, valueId: t.valueId }));
   }
   Object.assign(item, pickItemFields(body));
+  if (!target.isTradeable) item.isOpenToTrade = false;
   res.json(serializeItem(item, req));
 });
 

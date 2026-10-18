@@ -18,6 +18,9 @@ const lego = {
   id: 'col_1',
   userId: 'u1',
   name: 'LEGO Star Wars',
+  visibility: 'public',
+  isTradeable: true,
+  itemKind: 'physical',
   itemCount: 0,
   totalEstimatedValue: 0,
   coverPhotoUrl: null,
@@ -36,7 +39,25 @@ test('creating a collection goes straight to it, then syncs with a client-genera
   await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('CollectionDetail', { collectionId: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/) }));
   const { collectionId } = navigation.replace.mock.calls[0][1];
   await waitFor(() => expect(calls).toHaveLength(1));
-  expect(calls[0].body).toEqual({ id: collectionId, name: 'LEGO Star Wars' });
+  // Defaults: public, open for trading, physical — like collections always were.
+  expect(calls[0].body).toEqual({ id: collectionId, name: 'LEGO Star Wars', visibility: 'public', isTradeable: true, itemKind: 'physical' });
+});
+
+test('a private, digital collection: trading is switched off and locked', async () => {
+  const calls = mockApi({ 'POST /collections': req => req.json().then(body => ({ status: 201, body: { ...lego, ...(body as object) } })) });
+  const { navigation, utils } = setup(undefined);
+  const { getByLabelText, getByRole } = await utils;
+
+  await fireEvent.changeText(getByLabelText('Collection name'), 'Steam Library');
+  await fireEvent(getByRole('switch', { name: 'Private collection' }), 'valueChange', true);
+  expect(getByRole('switch', { name: 'Open for trading' }).props.value).toBe(false);
+  expect(getByRole('switch', { name: 'Open for trading' }).props.disabled).toBe(true);
+  await fireEvent.press(getByRole('radio', { name: 'Digital' }));
+  await fireEvent.press(getByRole('button', { name: 'Create collection' }));
+
+  await waitFor(() => expect(navigation.replace).toHaveBeenCalled());
+  await waitFor(() => expect(calls).toHaveLength(1));
+  expect(calls[0].body).toMatchObject({ name: 'Steam Library', visibility: 'private', isTradeable: false, itemKind: 'digital' });
 });
 
 test('a blank name is rejected before calling the API', async () => {
@@ -84,5 +105,10 @@ test('renaming saves and returns', async () => {
   await fireEvent.press(getByRole('button', { name: 'Save' }));
 
   await waitFor(() => expect(navigation.goBack).toHaveBeenCalled());
-  expect(calls.find(c => c.method === 'PATCH')?.body).toEqual({ name: 'LEGO Star Wars UCS' });
+  expect(calls.find(c => c.method === 'PATCH')?.body).toEqual({
+    name: 'LEGO Star Wars UCS',
+    visibility: 'public',
+    isTradeable: true,
+    itemKind: 'physical',
+  });
 });

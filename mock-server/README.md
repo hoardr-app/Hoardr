@@ -14,7 +14,7 @@ npm run dev     # nodemon, restarts on file changes
 
 Serves on `http://localhost:4000`. Health check: `GET /health`.
 
-Demo account seeded on boot: `demo@hoardr.app` / `password123`, with three collections ("LEGO Star Wars", "Nintendo Switch Games", and "Pokémon Cards" — the last has "Pokémon" and "Rarity" tag categories and tagged cards, for trying grouping/sorting). Newly signed-up users start with no collections.
+Demo account seeded on boot: `demo@hoardr.app` / `password123`, with four collections: "LEGO Star Wars", "Nintendo Switch Games", "Pokémon Cards" (has "Pokémon" and "Rarity" tag categories and tagged cards, for trying grouping/sorting) — all public, tradeable, physical — and "Steam Library" (private, not tradeable, digital, items without a condition). Newly signed-up users start with no collections.
 
 Demo barcodes the catalog knows (also printed on startup): `0045496590741` (Zelda TotK), `5702017415498` (LEGO X-Wing), `0820650850813` (Pokémon ETB), `0045557340018` (Funko Vader). Any other code returns 404 → the app offers manual entry. You can type these into the scanner screen's manual field on an emulator.
 

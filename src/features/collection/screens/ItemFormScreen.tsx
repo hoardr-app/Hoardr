@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useState } from 'react';
+import React, { useLayoutEffect, useMemo, useState } from 'react';
 import { ScrollView, Switch, View } from 'react-native';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -8,12 +8,12 @@ import { Button, Card, Chip, ErrorState, Skeleton, Text, TextField } from '@shar
 import { useTheme } from '@shared/theme/ThemeProvider';
 import { apiErrorMessage } from '@shared/api/errors';
 import type { RootStackParamList } from '@app/navigation/RootNavigator';
-import { useCollection, useCollections, useCreateItem, useItem, useUpdateItem, type Item } from '../api';
+import { useCollection, useCollections, useCreateItem, useItem, useUpdateItem, type Collection, type Item } from '../api';
 import { CONDITION_GRADES, conditionLabel } from '../conditionGrades';
 import {
   formValuesFromItem,
   formValuesFromPrefill,
-  itemFormSchema,
+  itemFormSchemaFor,
   requestFromFormValues,
   type ItemFormValues,
 } from '../itemFormSchema';
@@ -21,6 +21,14 @@ import type { ItemPrefill } from '../types';
 import { TagsField } from '../components/TagsField';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ItemForm'>;
+
+/** What the collection allows: condition required (physical), "open to trade" offered (tradeable). */
+type ItemRules = { requireCondition: boolean; tradeable: boolean };
+
+function rulesFor(collection: Pick<Collection, 'itemKind' | 'isTradeable'> | undefined): ItemRules {
+  // Until the collection is known, assume the strictest form (it's usually already cached).
+  return { requireCondition: collection?.itemKind !== 'digital', tradeable: collection?.isTradeable ?? true };
+}
 
 export function ItemFormScreen({ navigation, route }: Props) {
   const { t } = useTranslation('items');
@@ -78,6 +86,7 @@ function CreateItem({
           </Text>
         ) : null
       }
+      rules={rulesFor(collection.data)}
       tagsCollectionId={collectionId}
       onManageTags={onManageTags}
       submitLabel={t('form.submitCreate')}
@@ -128,6 +137,8 @@ function EditItem({
   const currentCollectionId = targetCollectionId ?? item.data.collectionId;
   const moved = currentCollectionId !== item.data.collectionId;
   const otherCollections = collections.data ?? [];
+  // Rules follow the collection the item will be in after saving.
+  const rules = rulesFor(otherCollections.find(c => c.id === currentCollectionId));
 
   return (
     <ItemForm
@@ -151,6 +162,7 @@ function EditItem({
           </View>
         ) : null
       }
+      rules={rules}
       // Tag categories are per collection: no tag editing mid-move.
       tagsCollectionId={moved ? null : item.data.collectionId}
       onManageTags={onManageTags}
@@ -174,6 +186,7 @@ type ItemFormProps = {
   prefill?: ItemPrefill;
   /** Rendered above the fields, e.g. the target collection. */
   header?: React.ReactNode;
+  rules: ItemRules;
   /** Collection whose tag categories to offer; null hides the tags section. */
   tagsCollectionId: string | null;
   onManageTags: (collectionId: string) => void;
@@ -184,14 +197,17 @@ type ItemFormProps = {
   onSubmit: (values: ItemFormValues) => void;
 };
 
-function ItemForm({ defaultValues, prefill, header, tagsCollectionId, onManageTags, submitLabel, submitting, submitDisabled, submitError, onSubmit }: ItemFormProps) {
+function ItemForm({ defaultValues, prefill, header, rules, tagsCollectionId, onManageTags, submitLabel, submitting, submitDisabled, submitError, onSubmit }: ItemFormProps) {
   const theme = useTheme();
   const { t } = useTranslation('items');
+  const schema = useMemo(() => itemFormSchemaFor({ requireCondition: rules.requireCondition }), [rules.requireCondition]);
   const {
     control,
     handleSubmit,
     formState: { errors },
-  } = useForm<ItemFormValues>({ resolver: zodResolver(itemFormSchema), defaultValues });
+  } = useForm<ItemFormValues>({ resolver: zodResolver(schema), defaultValues });
+  // Nothing in a non-tradeable collection can be on offer.
+  const submit = handleSubmit(values => onSubmit(rules.tradeable ? values : { ...values, isOpenToTrade: false }));
 
   return (
     <ScrollView
@@ -222,7 +238,7 @@ function ItemForm({ defaultValues, prefill, header, tagsCollectionId, onManageTa
         render={({ field }) => (
           <View style={{ gap: theme.spacing.xs }}>
             <Text variant="caption" color="secondary">
-              {t('form.condition')}
+              {rules.requireCondition ? t('form.condition') : t('form.conditionOptional')}
             </Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.sm }} accessibilityRole="radiogroup" accessibilityLabel={t('form.condition')}>
               {CONDITION_GRADES.map(grade => (
@@ -230,7 +246,8 @@ function ItemForm({ defaultValues, prefill, header, tagsCollectionId, onManageTa
                   key={grade.value}
                   label={conditionLabel(grade.value)}
                   selected={field.value === grade.value}
-                  onPress={() => field.onChange(grade.value)}
+                  // Optional (digital): tapping the selected grade clears it.
+                  onPress={() => field.onChange(!rules.requireCondition && field.value === grade.value ? null : grade.value)}
                 />
               ))}
             </View>
@@ -292,6 +309,7 @@ function ItemForm({ defaultValues, prefill, header, tagsCollectionId, onManageTa
         )}
       />
 
+      {rules.tradeable ? (
       <Controller
         control={control}
         name="isOpenToTrade"
@@ -312,9 +330,14 @@ function ItemForm({ defaultValues, prefill, header, tagsCollectionId, onManageTa
           </View>
         )}
       />
+      ) : (
+        <Text variant="caption" color="secondary">
+          {t('form.notTradeable')}
+        </Text>
+      )}
 
       {submitError ? <Text color="danger">{submitError}</Text> : null}
-      <Button label={submitLabel} loading={submitting} disabled={submitDisabled} onPress={() => void handleSubmit(onSubmit)()} />
+      <Button label={submitLabel} loading={submitting} disabled={submitDisabled} onPress={() => void submit()} />
     </ScrollView>
   );
 }
