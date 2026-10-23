@@ -4,7 +4,7 @@ import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
-import { Chip, InfiniteList, Text } from '@shared/components';
+import { Button, Chip, InfiniteList, Text } from '@shared/components';
 import { useTheme } from '@shared/theme/ThemeProvider';
 import type { RootStackParamList } from '@app/navigation/RootNavigator';
 import { useFeed, type FeedScope } from '../api';
@@ -32,6 +32,7 @@ export function FeedScreen() {
           </Text>
         </Pressable>
       </View>
+      <Button label={t('composer.newPost')} onPress={() => navigation.navigate('PostComposer')} />
       <View style={{ flexDirection: 'row', gap: theme.spacing.xs }} accessibilityRole="radiogroup" accessibilityLabel={t('scope.label')}>
         <Chip label={t('scope.following')} selected={scope === 'following'} onPress={() => setScope('following')} />
         <Chip label={t('scope.everyone')} selected={scope === 'everyone'} onPress={() => setScope('everyone')} />

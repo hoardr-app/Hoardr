@@ -15,6 +15,9 @@ import { PublicCollectionScreen } from '@features/collection/screens/PublicColle
 import { PublicItemScreen } from '@features/collection/screens/PublicItemScreen';
 import type { ItemPrefill } from '@features/collection/types';
 import { PostDetailScreen } from '@features/feed/screens/PostDetailScreen';
+import { PostComposerScreen } from '@features/feed/screens/PostComposerScreen';
+import { PostPhotoCaptureScreen } from '@features/feed/screens/PostPhotoCaptureScreen';
+import { LinkItemPickerScreen } from '@features/feed/screens/LinkItemPickerScreen';
 import type { FollowListKind } from '@features/profile/api';
 import { AvatarCaptureScreen } from '@features/profile/screens/AvatarCaptureScreen';
 import { EditProfileScreen } from '@features/profile/screens/EditProfileScreen';
@@ -51,6 +54,10 @@ export type RootStackParamList = {
   FollowList: { userId: string; kind: FollowListKind };
   UserSearch: undefined;
   PostDetail: { postId: string };
+  /** `itemId`: "Share this find" — start the post linked to that item. */
+  PostComposer: { itemId?: string } | undefined;
+  PostPhotoCapture: undefined;
+  LinkItemPicker: undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -102,11 +109,14 @@ export function RootNavigator() {
             <Stack.Screen name="FollowList" component={FollowListScreen} options={{ title: '' }} />
             <Stack.Screen name="UserSearch" component={UserSearchScreen} options={{ title: t('profile:titles.search') }} />
             <Stack.Screen name="PostDetail" component={PostDetailScreen} options={{ title: t('feed:detail.title') }} />
+            <Stack.Screen name="PostComposer" component={PostComposerScreen} options={{ title: t('feed:composer.title'), presentation: 'modal' }} />
+            <Stack.Screen name="LinkItemPicker" component={LinkItemPickerScreen} options={{ title: t('feed:linkItem.title') }} />
           </Stack.Group>
           <Stack.Group screenOptions={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }}>
             <Stack.Screen name="BarcodeScanner" component={BarcodeScannerScreen} />
             <Stack.Screen name="PhotoCapture" component={PhotoCaptureScreen} />
             <Stack.Screen name="AvatarCapture" component={AvatarCaptureScreen} />
+            <Stack.Screen name="PostPhotoCapture" component={PostPhotoCaptureScreen} />
           </Stack.Group>
         </>
       ) : (

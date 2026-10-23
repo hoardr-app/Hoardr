@@ -43,6 +43,12 @@ jest.mock('@react-native-google-signin/google-signin', () => ({
   isSuccessResponse: response => response?.type === 'success',
 }));
 
+// Tests pick a photo by programming launchImageLibrary's result (default: cancelled).
+jest.mock('react-native-image-picker', () => ({
+  launchImageLibrary: jest.fn(async () => ({ didCancel: true })),
+  launchCamera: jest.fn(async () => ({ didCancel: true })),
+}));
+
 // In-memory stand-in for the OS keychain (no native module under Jest).
 jest.mock('react-native-keychain', () => {
   const saved = new Map();

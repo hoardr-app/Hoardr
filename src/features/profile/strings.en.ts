@@ -55,7 +55,7 @@ export const profileEn = {
   },
   edit: {
     photo: 'Profile photo',
-    takePhoto: 'Take a new photo',
+    takePhoto: 'Change photo',
     removePhoto: 'Remove photo',
     removeTitle: 'Remove your profile photo?',
     pendingReview: 'Your new photo is visible to others once it’s been reviewed.',

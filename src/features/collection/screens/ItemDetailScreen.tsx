@@ -121,6 +121,19 @@ function CollectionLink({ collectionId, onPress }: { collectionId: string; onPre
   );
 }
 
+/**
+ * "Share this find" — opens the post composer linked to this item. Only for
+ * public collections (others couldn't see the item) and once the item has
+ * reached the server.
+ */
+function ShareFindButton({ itemId, collectionId, onPress }: { itemId: string; collectionId: string; onPress: () => void }) {
+  const { t } = useTranslation('feed');
+  const collection = useCollection(collectionId);
+  useOutboxStore(s => s.ops); // re-render as things sync
+  if (collection.data?.visibility !== 'public' || isUnsynced(itemId) || isUnsynced(collectionId)) return null;
+  return <Button label={t('composer.shareFind')} variant="secondary" onPress={onPress} />;
+}
+
 export function ItemDetailScreen({ navigation, route }: Props) {
   const theme = useTheme();
   const { t } = useTranslation(['items', 'common']);
@@ -215,6 +228,7 @@ export function ItemDetailScreen({ navigation, route }: Props) {
           </View>
         </Card>
 
+        <ShareFindButton itemId={itemId} collectionId={data.collectionId} onPress={() => navigation.navigate('PostComposer', { itemId })} />
         {deleteItem.isError ? <Text color="danger">{apiErrorMessage(deleteItem.error)}</Text> : null}
         <Button label={t('detail.deleteItem')} variant="danger" loading={deleteItem.isPending} onPress={confirmDelete} />
       </View>

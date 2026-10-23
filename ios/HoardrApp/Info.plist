@@ -38,6 +38,8 @@
 	<string></string>
 	<key>NSCameraUsageDescription</key>
 	<string>Hoardr uses your camera to scan barcodes and photograph items in your collection.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Hoardr lets you choose photos from your library for posts, your profile and your items.</string>
 	<key>RCTNewArchEnabled</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

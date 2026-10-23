@@ -47,6 +47,9 @@ export const commonEn = {
     usePhoto: 'Use photo',
     takePhoto: 'Take photo',
     captureFailed: 'Could not take the photo.',
+    library: 'Library',
+    chooseFromLibrary: 'Choose from library',
+    libraryFailed: 'Couldn’t open your photos.',
   },
   list: {
     loadingMore: 'Loading more',

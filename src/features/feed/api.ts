@@ -1,8 +1,10 @@
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { apiClient } from '@shared/api/client';
 import type { components } from '@shared/api/generated/schema';
-import { appendToPages, removeFromPages, updateInPages, useCursorQuery, type Pages } from '@shared/api/pagination';
+import { appendToPages, prependToPages, removeFromPages, updateInPages, useCursorQuery, type Pages } from '@shared/api/pagination';
 import { NOT_PERSISTED } from '@shared/api/queryClient';
+import { uploadPhoto, type UploadStage } from '@shared/api/upload';
 import { uuidv4 } from '@shared/utils/id';
 import { useAuthStore } from '@features/auth/store';
 
@@ -190,4 +192,56 @@ export function useDeletePost() {
       void queryClient.invalidateQueries({ queryKey: ['users', post.author.id, 'profile'] });
     },
   });
+}
+
+export const MAX_POST_LENGTH = 2000;
+
+type NewPost = { id: string; text: string; photoPath: string | null; itemId: string | null };
+
+/**
+ * Publishes a post: uploads the photo first (if any), then creates the post
+ * with the draft's client id. Online-only. The new post goes to the top of
+ * your feeds and your profile.
+ */
+export function useCreatePost() {
+  const queryClient = useQueryClient();
+  const myId = useAuthStore(s => s.user?.id);
+  const [stage, setStage] = useState<UploadStage>('idle');
+  const [progress, setProgress] = useState(0);
+
+  const mutation = useMutation({
+    // A lost connection is an error to retry, not a silent pause.
+    networkMode: 'always',
+    mutationFn: async ({ id, text, photoPath, itemId }: NewPost) => {
+      setProgress(0);
+      let photoKey: string | null = null;
+      if (photoPath) {
+        photoKey = await uploadPhoto({
+          localPath: photoPath,
+          requestTicket: async () => {
+            const ticket = await apiClient.POST('/posts/photos/upload-url', { body: { contentType: 'image/jpeg' } });
+            if (ticket.error) throw ticket.error;
+            return ticket.data;
+          },
+          onStage: setStage,
+          onProgress: setProgress,
+        });
+      }
+      setStage('finishing');
+      const { data, error } = await apiClient.POST('/posts', { body: { id, text: text.trim(), photoKey, itemId } });
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: created => {
+      prependToPages(queryClient, feedKeys.feed('following'), created);
+      prependToPages(queryClient, feedKeys.feed('everyone'), created);
+      if (myId) {
+        prependToPages(queryClient, feedKeys.userPosts(myId), created);
+        void queryClient.invalidateQueries({ queryKey: ['users', myId, 'profile'] });
+      }
+    },
+    onSettled: () => setStage('idle'),
+  });
+
+  return { ...mutation, stage, progress };
 }
