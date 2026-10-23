@@ -19,6 +19,7 @@ import { PostComposerScreen } from '@features/feed/screens/PostComposerScreen';
 import { PostPhotoCaptureScreen } from '@features/feed/screens/PostPhotoCaptureScreen';
 import { LinkItemPickerScreen } from '@features/feed/screens/LinkItemPickerScreen';
 import { NotificationsScreen } from '@features/notifications/screens/NotificationsScreen';
+import { InAppBanner } from '@features/notifications/banner';
 import type { FollowListKind } from '@features/profile/api';
 import { AvatarCaptureScreen } from '@features/profile/screens/AvatarCaptureScreen';
 import { EditProfileScreen } from '@features/profile/screens/EditProfileScreen';
@@ -28,6 +29,7 @@ import { UserSearchScreen } from '@features/profile/screens/UserSearchScreen';
 import { useTheme } from '@shared/theme/ThemeProvider';
 import { AuthNavigator, type AuthStackParamList } from './AuthNavigator';
 import { MainTabNavigator, type MainTabParamList } from './MainTabNavigator';
+import { flushPendingAppLink, openAppLink } from './appLinks';
 
 // Collection/item screens live here, above the tabs, rather than in a
 // per-tab stack: the tab bar is hidden while drilling into a collection, and
@@ -83,48 +85,57 @@ export function RootNavigator() {
     void hydrate();
   }, [hydrate]);
 
+  // A notification tapped while starting up (or signed out) opens once the app is showing.
+  useEffect(() => {
+    if (status === 'signedIn') flushPendingAppLink();
+  }, [status]);
+
   if (status === 'hydrating') {
     return <SplashScreen />;
   }
 
   return (
-    <Stack.Navigator screenOptions={{ headerShown: false }}>
-      {status === 'signedIn' ? (
-        <>
-          <Stack.Screen name="Main" component={MainTabNavigator} />
-          <Stack.Group
-            screenOptions={{
-              headerShown: true,
-              headerStyle: { backgroundColor: theme.colors.surface },
-              headerTintColor: theme.colors.textPrimary,
-              contentStyle: { backgroundColor: theme.colors.background },
-            }}>
-            <Stack.Screen name="CollectionDetail" component={CollectionDetailScreen} options={{ title: '' }} />
-            <Stack.Screen name="CollectionForm" component={CollectionFormScreen} options={{ title: t('titles.newCollection') }} />
-            <Stack.Screen name="TagCategories" component={TagCategoriesScreen} options={{ title: t('titles.tags') }} />
-            <Stack.Screen name="ItemDetail" component={ItemDetailScreen} options={{ title: '' }} />
-            <Stack.Screen name="ItemForm" component={ItemFormScreen} options={{ title: t('titles.addItem') }} />
-            <Stack.Screen name="PublicCollection" component={PublicCollectionScreen} options={{ title: '' }} />
-            <Stack.Screen name="PublicItem" component={PublicItemScreen} options={{ title: '' }} />
-            <Stack.Screen name="UserProfile" component={UserProfileScreen} options={{ title: '' }} />
-            <Stack.Screen name="EditProfile" component={EditProfileScreen} options={{ title: t('profile:titles.editProfile') }} />
-            <Stack.Screen name="FollowList" component={FollowListScreen} options={{ title: '' }} />
-            <Stack.Screen name="UserSearch" component={UserSearchScreen} options={{ title: t('profile:titles.search') }} />
-            <Stack.Screen name="PostDetail" component={PostDetailScreen} options={{ title: t('feed:detail.title') }} />
-            <Stack.Screen name="PostComposer" component={PostComposerScreen} options={{ title: t('feed:composer.title'), presentation: 'modal' }} />
-            <Stack.Screen name="LinkItemPicker" component={LinkItemPickerScreen} options={{ title: t('feed:linkItem.title') }} />
-            <Stack.Screen name="Notifications" component={NotificationsScreen} options={{ title: t('notifications:title') }} />
-          </Stack.Group>
-          <Stack.Group screenOptions={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }}>
-            <Stack.Screen name="BarcodeScanner" component={BarcodeScannerScreen} />
-            <Stack.Screen name="PhotoCapture" component={PhotoCaptureScreen} />
-            <Stack.Screen name="AvatarCapture" component={AvatarCaptureScreen} />
-            <Stack.Screen name="PostPhotoCapture" component={PostPhotoCaptureScreen} />
-          </Stack.Group>
-        </>
-      ) : (
-        <Stack.Screen name="Auth" component={AuthNavigator} />
-      )}
-    </Stack.Navigator>
+    <View style={{ flex: 1 }}>
+      <Stack.Navigator screenOptions={{ headerShown: false }}>
+        {status === 'signedIn' ? (
+          <>
+            <Stack.Screen name="Main" component={MainTabNavigator} />
+            <Stack.Group
+              screenOptions={{
+                headerShown: true,
+                headerStyle: { backgroundColor: theme.colors.surface },
+                headerTintColor: theme.colors.textPrimary,
+                contentStyle: { backgroundColor: theme.colors.background },
+              }}>
+              <Stack.Screen name="CollectionDetail" component={CollectionDetailScreen} options={{ title: '' }} />
+              <Stack.Screen name="CollectionForm" component={CollectionFormScreen} options={{ title: t('titles.newCollection') }} />
+              <Stack.Screen name="TagCategories" component={TagCategoriesScreen} options={{ title: t('titles.tags') }} />
+              <Stack.Screen name="ItemDetail" component={ItemDetailScreen} options={{ title: '' }} />
+              <Stack.Screen name="ItemForm" component={ItemFormScreen} options={{ title: t('titles.addItem') }} />
+              <Stack.Screen name="PublicCollection" component={PublicCollectionScreen} options={{ title: '' }} />
+              <Stack.Screen name="PublicItem" component={PublicItemScreen} options={{ title: '' }} />
+              <Stack.Screen name="UserProfile" component={UserProfileScreen} options={{ title: '' }} />
+              <Stack.Screen name="EditProfile" component={EditProfileScreen} options={{ title: t('profile:titles.editProfile') }} />
+              <Stack.Screen name="FollowList" component={FollowListScreen} options={{ title: '' }} />
+              <Stack.Screen name="UserSearch" component={UserSearchScreen} options={{ title: t('profile:titles.search') }} />
+              <Stack.Screen name="PostDetail" component={PostDetailScreen} options={{ title: t('feed:detail.title') }} />
+              <Stack.Screen name="PostComposer" component={PostComposerScreen} options={{ title: t('feed:composer.title'), presentation: 'modal' }} />
+              <Stack.Screen name="LinkItemPicker" component={LinkItemPickerScreen} options={{ title: t('feed:linkItem.title') }} />
+              <Stack.Screen name="Notifications" component={NotificationsScreen} options={{ title: t('notifications:title') }} />
+            </Stack.Group>
+            <Stack.Group screenOptions={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }}>
+              <Stack.Screen name="BarcodeScanner" component={BarcodeScannerScreen} />
+              <Stack.Screen name="PhotoCapture" component={PhotoCaptureScreen} />
+              <Stack.Screen name="AvatarCapture" component={AvatarCaptureScreen} />
+              <Stack.Screen name="PostPhotoCapture" component={PostPhotoCaptureScreen} />
+            </Stack.Group>
+          </>
+        ) : (
+          <Stack.Screen name="Auth" component={AuthNavigator} />
+        )}
+      </Stack.Navigator>
+      {/* Pushes that arrive while the app is open (features/notifications/push.ts). */}
+      {status === 'signedIn' ? <InAppBanner onOpen={openAppLink} /> : null}
+    </View>
   );
 }

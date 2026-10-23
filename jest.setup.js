@@ -43,6 +43,22 @@ jest.mock('@react-native-google-signin/google-signin', () => ({
   isSuccessResponse: response => response?.type === 'success',
 }));
 
+// Firebase Cloud Messaging (push). Listeners are jest.fn()s, so a test can grab
+// the callback the app registered (e.g. jest.mocked(onMessage).mock.calls[0][1])
+// and fire a fake push through it.
+jest.mock('@react-native-firebase/messaging', () => ({
+  AuthorizationStatus: { NOT_DETERMINED: -1, DENIED: 0, AUTHORIZED: 1, PROVISIONAL: 2, EPHEMERAL: 3 },
+  getMessaging: jest.fn(() => ({})),
+  getToken: jest.fn(async () => 'test-fcm-token'),
+  deleteToken: jest.fn(async () => undefined),
+  requestPermission: jest.fn(async () => 1),
+  onMessage: jest.fn(() => () => undefined),
+  onNotificationOpenedApp: jest.fn(() => () => undefined),
+  onTokenRefresh: jest.fn(() => () => undefined),
+  getInitialNotification: jest.fn(async () => null),
+  setBackgroundMessageHandler: jest.fn(),
+}));
+
 // Tests pick a photo by programming launchImageLibrary's result (default: cancelled).
 jest.mock('react-native-image-picker', () => ({
   launchImageLibrary: jest.fn(async () => ({ didCancel: true })),

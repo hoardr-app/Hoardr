@@ -7,6 +7,7 @@ import { CollectionsScreen } from '@features/collection/screens/CollectionsScree
 import { TradesScreen } from '@features/trades/screens/TradesScreen';
 import { ProfileScreen } from '@features/profile/screens/ProfileScreen';
 import { useUnreadCount } from '@features/notifications/api';
+import { usePushNotifications } from '@features/notifications/push';
 
 export type MainTabParamList = {
   Feed: undefined;
@@ -22,6 +23,7 @@ export function MainTabNavigator() {
   const { t } = useTranslation('app');
   // Also keeps the unread count fresh app-wide (it polls while mounted).
   const unread = useUnreadCount().data ?? 0;
+  usePushNotifications();
   return (
     <Tab.Navigator screenOptions={{ headerShown: false }}>
       <Tab.Screen name="Feed" component={FeedScreen} options={{ title: t('tabs.feed'), tabBarBadge: unread > 0 ? (unread > 99 ? '99+' : unread) : undefined }} />

@@ -51,6 +51,9 @@ export const commonEn = {
     chooseFromLibrary: 'Choose from library',
     libraryFailed: 'Couldn’t open your photos.',
   },
+  banner: {
+    openHint: 'Opens it',
+  },
   list: {
     loadingMore: 'Loading more',
     loadMoreFailed: 'Couldn’t load more.',
