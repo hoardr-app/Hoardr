@@ -1,0 +1,132 @@
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Pressable, View } from 'react-native';
+import { useLinkTo } from '@react-navigation/native';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useTranslation } from 'react-i18next';
+import { Avatar, InfiniteList, Skeleton, Text } from '@shared/components';
+import { useTheme } from '@shared/theme/ThemeProvider';
+import { formatRelativeTime } from '@shared/utils/format';
+import type { RootStackParamList } from '@app/navigation/RootNavigator';
+import { pathFromAppLink } from '@app/navigation/appLinks';
+import { REACTION_EMOJI } from '@features/feed/api';
+import { useMarkRead, useNotifications, type Notification } from '../api';
+
+type Props = NativeStackScreenProps<RootStackParamList, 'Notifications'>;
+
+/** The sentence for a notification, built here (not by the server) so it's translated. */
+function useSentence() {
+  const { t } = useTranslation('notifications');
+  return (n: Notification) => {
+    const name = n.actor.displayName;
+    switch (n.type) {
+      case 'post_reaction':
+        return t('postReaction', { name, emoji: n.reaction ? REACTION_EMOJI[n.reaction] : '' });
+      case 'post_comment':
+        return t('postComment', { name });
+      case 'new_follower':
+        return t('newFollower', { name });
+    }
+  };
+}
+
+function NotificationRow({ notification, unread, onPress }: { notification: Notification; unread: boolean; onPress: () => void }) {
+  const theme = useTheme();
+  const { t } = useTranslation('notifications');
+  const sentence = useSentence()(notification);
+  const quote = notification.type === 'post_comment' && notification.preview ? t('quote', { text: notification.preview }) : null;
+  const label = [unread ? t('unread') : null, sentence, quote, formatRelativeTime(notification.createdAt, { long: true })].filter(Boolean).join('. ');
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        flexDirection: 'row',
+        alignItems: 'flex-start',
+        gap: theme.spacing.md,
+        padding: theme.spacing.md,
+        borderRadius: theme.radii.md,
+        backgroundColor: unread ? theme.colors.surface : 'transparent',
+        opacity: pressed ? 0.85 : 1,
+      })}>
+      <Avatar uri={notification.actor.avatarUrl} name={notification.actor.displayName} />
+      <View style={{ flex: 1, gap: theme.spacing.xxs }}>
+        <Text style={unread ? { fontWeight: theme.typography.weights.bold } : undefined}>{sentence}</Text>
+        {quote ? (
+          <Text color="secondary" numberOfLines={2}>
+            {quote}
+          </Text>
+        ) : null}
+        <Text variant="caption" color="secondary">
+          {formatRelativeTime(notification.createdAt)}
+        </Text>
+      </View>
+      {unread ? <View style={{ width: 10, height: 10, borderRadius: 5, marginTop: theme.spacing.xs, backgroundColor: theme.colors.brand }} /> : null}
+    </Pressable>
+  );
+}
+
+/**
+ * The inbox. Opening it marks everything read (the badge clears), but what
+ * was new stays highlighted while you're looking at it. Tapping one opens
+ * what it's about (its app link).
+ */
+export function NotificationsScreen({ navigation }: Props) {
+  const theme = useTheme();
+  const { t } = useTranslation('notifications');
+  const linkTo = useLinkTo();
+  const list = useNotifications();
+  const markRead = useMarkRead();
+  const [highlighted, setHighlighted] = useState<Set<string> | null>(null);
+  const markedOnOpen = useRef(false);
+
+  // Once the first page is in: remember what was unread, then mark it all read.
+  const unreadOnOpen = list.items.filter(n => !n.readAt).map(n => n.id);
+  useEffect(() => {
+    if (markedOnOpen.current || list.isPending || list.isError) return;
+    markedOnOpen.current = true;
+    setHighlighted(new Set(unreadOnOpen));
+    if (unreadOnOpen.length) markRead.mutate(undefined);
+  }, [list.isPending, list.isError, unreadOnOpen, markRead]);
+
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      headerRight: () => (
+        <Pressable accessibilityRole="button" accessibilityLabel={t('markAllRead')} hitSlop={theme.spacing.md} onPress={() => markRead.mutate(undefined)}>
+          <Text color="brand" style={{ fontWeight: theme.typography.weights.bold }}>
+            {t('markAllRead')}
+          </Text>
+        </Pressable>
+      ),
+    });
+  }, [navigation, markRead, t, theme]);
+
+  const open = (n: Notification) => {
+    if (!n.readAt) markRead.mutate([n.id]);
+    const path = pathFromAppLink(n.link);
+    if (path) linkTo(path);
+  };
+
+  return (
+    <InfiniteList
+      query={list}
+      style={{ backgroundColor: theme.colors.background }}
+      contentContainerStyle={{ padding: theme.spacing.md, gap: theme.spacing.xs }}
+      renderItem={({ item }) => (
+        <NotificationRow notification={item} unread={!item.readAt || (highlighted?.has(item.id) ?? false)} onPress={() => open(item)} />
+      )}
+      skeleton={
+        <View style={{ gap: theme.spacing.md, padding: theme.spacing.md }} accessibilityLabel={t('loading')}>
+          {[0, 1, 2].map(i => (
+            <View key={i} style={{ flexDirection: 'row', gap: theme.spacing.md, alignItems: 'center' }}>
+              <Skeleton width={40} height={40} radius={20} />
+              <Skeleton width="70%" />
+            </View>
+          ))}
+        </View>
+      }
+      empty={{ title: t('emptyTitle'), message: t('emptyMessage') }}
+    />
+  );
+}

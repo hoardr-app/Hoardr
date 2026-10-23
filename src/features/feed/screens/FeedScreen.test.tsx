@@ -21,6 +21,7 @@ beforeEach(() => {
 
 test('shows the following feed with reactions, comments and a linked item, and opens a post', async () => {
   mockApi({
+    'GET /notifications/unread-count': { body: { count: 0 } },
     'GET /feed': {
       body: {
         data: [
@@ -54,6 +55,7 @@ test('shows the following feed with reactions, comments and a linked item, and o
 
 test('an empty following feed points to everyone’s posts', async () => {
   const calls = mockApi({
+    'GET /notifications/unread-count': { body: { count: 0 } },
     'GET /feed': request =>
       scopeOf(request) === 'everyone' ? { body: { data: [post('p9', { text: 'From a stranger' })], nextCursor: null } } : { body: { data: [], nextCursor: null } },
   });
@@ -62,11 +64,12 @@ test('an empty following feed points to everyone’s posts', async () => {
   await fireEvent.press(await findByRole('button', { name: 'See everyone’s posts' }));
 
   expect(await findByText('From a stranger')).toBeTruthy();
-  expect(calls.map(c => c.path)).toEqual(['/feed', '/feed']);
+  expect(calls.map(c => c.path).filter(p => p === '/feed')).toEqual(['/feed', '/feed']);
 });
 
 test('your own linked item opens your own item screen', async () => {
   mockApi({
+    'GET /notifications/unread-count': { body: { count: 0 } },
     'GET /feed': {
       body: {
         data: [
@@ -91,6 +94,7 @@ describe('reacting', () => {
   test('shows the reaction right away, then the server’s counts', async () => {
     let answer: () => void = () => {};
     const calls = mockApi({
+    'GET /notifications/unread-count': { body: { count: 0 } },
       'GET /feed': feedWith(),
       'PUT /posts/{id}/reaction': () =>
         new Promise(resolve => {
@@ -112,6 +116,7 @@ describe('reacting', () => {
 
   test('tapping your current reaction takes it back', async () => {
     const calls = mockApi({
+    'GET /notifications/unread-count': { body: { count: 0 } },
       'GET /feed': feedWith({ reactionCounts: { like: 1, love: 0, fire: 0, wow: 0 }, myReaction: 'like' }),
       'DELETE /posts/{id}/reaction': { body: { reactionCounts: { like: 0, love: 0, fire: 0, wow: 0 }, myReaction: null } },
     });
@@ -125,6 +130,7 @@ describe('reacting', () => {
 
   test('a failed reaction is rolled back', async () => {
     mockApi({
+    'GET /notifications/unread-count': { body: { count: 0 } },
       'GET /feed': feedWith(),
       'PUT /posts/{id}/reaction': { status: 500, body: { error: { code: 'boom', message: 'Nope' } } },
     });

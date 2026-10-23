@@ -21,6 +21,7 @@ export const linking: LinkingOptions<RootStackParamList> = {
       ItemDetail: 'items/:itemId',
       UserProfile: 'users/:userId',
       PostDetail: 'posts/:postId',
+      Notifications: 'notifications',
       Auth: {
         screens: {
           Login: 'login',

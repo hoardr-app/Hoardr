@@ -10,6 +10,7 @@ import type { RootStackParamList } from '@app/navigation/RootNavigator';
 import { useFeed, type FeedScope } from '../api';
 import { PostCard } from '../components/PostCard';
 import { PostSkeleton } from '../components/PostSkeleton';
+import { NotificationBell } from '@features/notifications/components/NotificationBell';
 
 /** The Feed tab: posts from people you follow (and yours), or from everyone. */
 export function FeedScreen() {
@@ -26,11 +27,14 @@ export function FeedScreen() {
         <Text variant="heading" accessibilityRole="header" style={{ flex: 1 }}>
           {t('title')}
         </Text>
-        <Pressable accessibilityRole="button" accessibilityLabel={t('findCollectors')} hitSlop={theme.spacing.md} onPress={() => navigation.navigate('UserSearch')}>
-          <Text color="brand" style={{ fontWeight: theme.typography.weights.bold }}>
-            {t('findCollectors')}
-          </Text>
-        </Pressable>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.lg }}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('findCollectors')} hitSlop={theme.spacing.md} onPress={() => navigation.navigate('UserSearch')}>
+            <Text color="brand" style={{ fontWeight: theme.typography.weights.bold }}>
+              {t('findCollectors')}
+            </Text>
+          </Pressable>
+          <NotificationBell onPress={() => navigation.navigate('Notifications')} />
+        </View>
       </View>
       <Button label={t('composer.newPost')} onPress={() => navigation.navigate('PostComposer')} />
       <View style={{ flexDirection: 'row', gap: theme.spacing.xs }} accessibilityRole="radiogroup" accessibilityLabel={t('scope.label')}>

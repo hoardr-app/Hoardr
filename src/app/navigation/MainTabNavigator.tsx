@@ -6,6 +6,7 @@ import { DiscoverScreen } from '@features/wishlist/screens/DiscoverScreen';
 import { CollectionsScreen } from '@features/collection/screens/CollectionsScreen';
 import { TradesScreen } from '@features/trades/screens/TradesScreen';
 import { ProfileScreen } from '@features/profile/screens/ProfileScreen';
+import { useUnreadCount } from '@features/notifications/api';
 
 export type MainTabParamList = {
   Feed: undefined;
@@ -19,9 +20,11 @@ const Tab = createBottomTabNavigator<MainTabParamList>();
 
 export function MainTabNavigator() {
   const { t } = useTranslation('app');
+  // Also keeps the unread count fresh app-wide (it polls while mounted).
+  const unread = useUnreadCount().data ?? 0;
   return (
     <Tab.Navigator screenOptions={{ headerShown: false }}>
-      <Tab.Screen name="Feed" component={FeedScreen} options={{ title: t('tabs.feed') }} />
+      <Tab.Screen name="Feed" component={FeedScreen} options={{ title: t('tabs.feed'), tabBarBadge: unread > 0 ? (unread > 99 ? '99+' : unread) : undefined }} />
       <Tab.Screen name="Discover" component={DiscoverScreen} options={{ title: t('tabs.discover') }} />
       <Tab.Screen name="Collection" component={CollectionsScreen} options={{ title: t('tabs.collections') }} />
       <Tab.Screen name="Trades" component={TradesScreen} options={{ title: t('tabs.trades') }} />

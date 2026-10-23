@@ -8,7 +8,7 @@ import { NavigationContainer } from '@react-navigation/native';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { ThemeProvider } from '@shared/theme/ThemeProvider';
 import { persistOptions, queryClient } from '@shared/api/queryClient';
-import { wireOnlineManager } from '@shared/offline/network';
+import { wireFocusManager, wireOnlineManager } from '@shared/offline/network';
 import { startOutbox } from '@shared/offline/outbox';
 import { configureCollectionSync } from '@features/collection/sync';
 import { RootNavigator } from './navigation/RootNavigator';
@@ -17,6 +17,7 @@ import { linking } from './navigation/linking';
 // Offline support: track connectivity, and sync locally saved writes to the
 // server whenever we're online (see shared/offline/outbox.ts).
 wireOnlineManager();
+wireFocusManager();
 configureCollectionSync(queryClient);
 startOutbox();
 

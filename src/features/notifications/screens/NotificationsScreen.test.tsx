@@ -1,0 +1,92 @@
+import React from 'react';
+import { fireEvent, waitFor } from '@testing-library/react-native';
+import { mockApi } from '@shared/testing/mockApi';
+import { renderWithProviders } from '@shared/testing/render';
+import { NotificationBell } from '../components/NotificationBell';
+import { NotificationsScreen } from './NotificationsScreen';
+
+const mockLinkTo = jest.fn();
+jest.mock('@react-navigation/native', () => ({
+  ...jest.requireActual('@react-navigation/native'),
+  useLinkTo: () => mockLinkTo,
+}));
+
+const navigation = { setOptions: jest.fn() };
+
+const notification = (id: string, extra = {}) => ({
+  id,
+  type: 'post_reaction',
+  actor: { id: 'u_mira', displayName: 'Mira K.', avatarUrl: null },
+  postId: 'p1',
+  reaction: 'fire',
+  preview: 'Finally got the X-Wing',
+  link: 'hoardr://posts/p1',
+  readAt: null,
+  createdAt: new Date(Date.now() - 10 * 60 * 1000).toISOString(),
+  ...extra,
+});
+
+function renderScreen() {
+  return renderWithProviders(<NotificationsScreen navigation={navigation as never} route={{ key: 'k', name: 'Notifications' }} />);
+}
+
+beforeEach(() => {
+  mockLinkTo.mockClear();
+  navigation.setOptions.mockClear();
+});
+
+test('words each kind, marks everything read on open but keeps the new ones highlighted', async () => {
+  const calls = mockApi({
+    'GET /notifications': {
+      body: {
+        data: [
+          notification('n1'),
+          notification('n2', { type: 'post_comment', reaction: null, preview: 'What did you pay?', actor: { id: 'u_jonas', displayName: 'Jonas P.', avatarUrl: null } }),
+          notification('n3', { type: 'new_follower', postId: null, reaction: null, preview: null, link: 'hoardr://users/u_ana', readAt: '2026-10-01T00:00:00Z', actor: { id: 'u_ana', displayName: 'Ana R.', avatarUrl: null } }),
+        ],
+        nextCursor: null,
+      },
+    },
+    'POST /notifications/read': { body: { count: 0 } },
+  });
+  const { findByRole, getByRole } = await renderScreen();
+
+  expect(await findByRole('button', { name: 'Unread. Mira K. reacted 🔥 to your post. 10 minutes ago' })).toBeTruthy();
+  expect(getByRole('button', { name: 'Unread. Jonas P. commented on your post. “What did you pay?”. 10 minutes ago' })).toBeTruthy();
+  expect(getByRole('button', { name: 'Ana R. started following you. 10 minutes ago' })).toBeTruthy();
+
+  await waitFor(() => expect(calls.some(c => c.method === 'POST' && c.path === '/notifications/read')).toBe(true));
+  expect(calls.find(c => c.method === 'POST')?.body).toEqual({});
+  // Still highlighted while you look at them.
+  expect(getByRole('button', { name: /^Unread\. Mira K\./ })).toBeTruthy();
+});
+
+test('tapping one opens what it is about', async () => {
+  mockApi({
+    'GET /notifications': { body: { data: [notification('n3', { type: 'new_follower', link: 'hoardr://users/u_ana', readAt: '2026-10-01T00:00:00Z' })], nextCursor: null } },
+  });
+  const { findByRole } = await renderScreen();
+
+  await fireEvent.press(await findByRole('button', { name: /started following you/ }));
+  expect(mockLinkTo).toHaveBeenCalledWith('/users/u_ana');
+});
+
+test('links that aren’t ours are not followed', async () => {
+  mockApi({
+    'GET /notifications': { body: { data: [notification('n1', { link: 'https://evil.example', readAt: '2026-10-01T00:00:00Z' })], nextCursor: null } },
+  });
+  const { findByRole } = await renderScreen();
+
+  await fireEvent.press(await findByRole('button', { name: /reacted/ }));
+  expect(mockLinkTo).not.toHaveBeenCalled();
+});
+
+test('the bell shows the unread count', async () => {
+  mockApi({ 'GET /notifications/unread-count': { body: { count: 3 } } });
+  const onPress = jest.fn();
+  const { findByRole, getByText } = await renderWithProviders(<NotificationBell onPress={onPress} />);
+
+  await fireEvent.press(await findByRole('button', { name: 'Notifications, 3 unread' }));
+  expect(onPress).toHaveBeenCalled();
+  expect(getByText('3', { includeHiddenElements: true })).toBeTruthy();
+});
