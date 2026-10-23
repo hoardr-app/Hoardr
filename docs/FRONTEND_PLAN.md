@@ -6,7 +6,7 @@ Scope: the mobile app only (`C:\Users\ritti\AndroidStudioProjects\HoardrApp`). T
 
 **§1 Foundations is implemented** (as of the commit following `abaf1f4`):
 - React Native 0.88 + TypeScript scaffold, Node 24 toolchain.
-- Native module wiring (§1.1): Reanimated Babel plugin, `GestureHandlerRootView`, Android `CAMERA` permission + features, iOS `NSCameraUsageDescription`. Firebase native config files (`google-services.json` / `GoogleService-Info.plist`) are **not** set up — they need a real Firebase project and are gitignored; see §1.1 below before using push notifications.
+- Native module wiring (§1.1): Reanimated Babel plugin, `GestureHandlerRootView`, Android `CAMERA` permission + features, iOS `NSCameraUsageDescription`. Firebase (push notifications only) is set up for Android — Firebase project `hoardr-c7d84`, app ID `com.hoardr.app`, `google-services.json` gitignored; iOS's `GoogleService-Info.plist` is still missing. See §1.1.
 - `src/{app,features,shared}` folder structure (§1.2) in place; root `App.tsx`/`index.js` now just register `src/app/App.tsx`.
 - Path aliases (§1.3): `@app/*`, `@features/*`, `@shared/*` via `babel-plugin-module-resolver` + `tsconfig.json` paths.
 - Design system (§1.4) started with placeholder tokens (swap for real Figma tokens once Phase 1 design lands): `ThemeProvider`, and primitives `Text`, `Button`, `Card`, `TextField`, `PlaceholderScreen` in `shared/components`.
@@ -45,7 +45,10 @@ A few installed libraries need native-side configuration before anything using t
 - **Reanimated**: add `react-native-reanimated/plugin` as the **last** entry in `babel.config.js` plugins array.
 - **Gesture Handler**: wrap the app root in `GestureHandlerRootView` (in `index.js` or at the top of `App.tsx`).
 - **Vision Camera**: add `NSCameraUsageDescription` (iOS `Info.plist`) and `android.permission.CAMERA` (Android `AndroidManifest.xml`); request runtime permission before first use.
-- **Firebase**: create a Firebase project, download `google-services.json` → `android/app/`, and `GoogleService-Info.plist` → `ios/HoardrApp/` (gitignored — do **not** commit these; add to `.gitignore` now and document in README how a new dev obtains them).
+- **Firebase — push notifications (FCM) only, never as a database or any other backend service** (no Firestore/Realtime Database/Auth/Storage; all app data goes through our own API). App ID is `com.hoardr.app` on both platforms (Firebase config files are tied to it — don't change it). Firebase project: `hoardr-c7d84`, Google Analytics off.
+  - **Android (done)**: `google-services.json` → `android/app/` (gitignored — never commit; a new dev downloads it from Firebase console → Project settings → Your apps). Wired via the `com.google.gms:google-services` Gradle plugin (version pinned to what `@react-native-firebase/app` declares in its `package.json`, `sdkVersions.android.gmsGoogleServicesGradle`) and `POST_NOTIFICATIONS` in the manifest (Android 13+ also needs a runtime prompt).
+  - **Server side**: sending pushes needs a Firebase **service-account key** (Project settings → Service accounts → Generate new private key). Keep it outside the repo and pass its path via an environment variable — never commit it.
+  - **iOS (not done)**: needs a paid Apple Developer account to create an APNs auth key (.p8), uploaded to Firebase → Project settings → Cloud Messaging; then add an iOS app (bundle ID `com.hoardr.app`) and put `GoogleService-Info.plist` → `ios/HoardrApp/` (already gitignored).
 - **Windows: CMake/ninja 260-character path limit.** Building the native Android app (Reanimated/Worklets, Vision Camera's Nitro modules, Gesture Handler's Fabric codegen) fails with `ninja: error: ... Filename longer than 260 characters` on Windows, because CMake mirrors each source file's *full absolute path* under its object directory, and that — combined with this project's path depth — overflows the legacy Windows `MAX_PATH`. **Enabling the Windows long-paths registry policy (`LongPathsEnabled=1`) was not sufficient** — the Android SDK's bundled `ninja.exe` doesn't honor it. The fix that worked: relocate just the CMake intermediate (`.cxx`) output to a short path via `externalNativeBuild.cmake.buildStagingDirectory` in `android/app/build.gradle` (already in place, Windows-only, see the comment there). If this starts failing again (e.g. after an NDK/AGP upgrade), that's the first thing to check — don't waste time back on the registry route.
 - Verify with a clean `cd android && ./gradlew assembleDebug` (or `npx react-native run-android` with an emulator running) that the app builds and launches with no native crashes before writing any feature code.
 
@@ -166,6 +169,19 @@ Still open / needs something we don't have yet:
 - `features/profile`: public profile view, trade-history list (no trust score UI yet, just raw history), follow/unfollow action.
 - Push notification plumbing: FCM token registration flow, foreground/background notification handling, tap-to-navigate (deep link into the relevant screen).
 
+#### Phase B step plan
+Contract-first, same as Phase A. Each step is demoable on its own.
+- **B0 — Firebase for push** ✅ (Android): app ID → `com.hoardr.app`, Firebase project + `google-services.json`, Gradle plugin, `POST_NOTIFICATIONS`. See §1.1.
+- **B1 — Contract + mock server**: cursor pagination envelope `{ items, nextCursor }`; profiles (`GET /users/{id}`, `PATCH /me`, `GET /users?q=`, `GET /users/{id}/collections` — public only, private → 404); follows (`PUT/DELETE /users/{id}/follow`, followers/following lists); posts (`POST /posts` with client id, text, optional photo via the item-photo upload pattern + moderation, optional `itemId` — rejected if private or not yours; `GET/DELETE /posts/{id}`); `GET /feed?scope=following|everyone`; comments; reactions (`PUT/DELETE /posts/{id}/reactions/{type}`, small fixed set); notifications (list, mark read, unread count, each with a `hoardr://` `link`); `POST/DELETE /devices` (push tokens); `GET /users/{id}/trades` (seeded until Phase C). Mock-only: seeded users/posts, `POST /dev/simulate/...` so a seeded user can react/comment/follow, `firebase-admin` push when a service-account key path is set (otherwise log).
+- **B2 — Shared building blocks**: `Avatar`, `InfiniteList` (`useInfiniteQuery` + skeleton/empty/error/refresh/load-more), helpers for optimistic updates inside paginated caches, generalized `upload.ts` (item/post/avatar), relative-time formatting, `feed`/`notifications`/`social` i18n namespaces.
+- **B3 — Profiles**: own profile + edit (avatar, name, bio); `UserProfileScreen` (counts, follow button, public collections, trade-history list); read-only reuse of collection/item screens for other users; followers/following; user search. Deep links `hoardr://users/:userId`, `hoardr://posts/:postId`.
+- **B4 — Feed read**: Following/Everyone toggle, `PostCard`, infinite scroll, only page 1 persisted offline, `PostDetailScreen` with paginated comments.
+- **B5 — Interactions**: optimistic reactions/follows with rollback, comment create/delete, delete own post. Social writes are **online-only** (not in the outbox) — disabled with a note when offline.
+- **B6 — Composer**: text + optional photo + optional linked item (own public collections only); draft in Zustand; photo uploaded first, then post created with a client id (safe retries); "Share this find" from `ItemDetailScreen`. Online-only.
+- **B7 — Notifications inbox** (`features/notifications`): bell + unread badge, paginated list, mark read, tap → `link`; refetch on foreground.
+- **B8 — Push (FCM)**: permission prompt, token → `POST /devices` (+ `onTokenRefresh`), `DELETE /devices` on sign-out; background handler in `index.js`; foreground → in-app banner + inbox refetch; tap → `data.link` via linking (queued until auth hydration). Jest mocks for `@react-native-firebase/*`.
+- **B9 — Verify**: tests alongside each step; Milestone 3 on an Android emulator via the simulate endpoint; write "Phase B status" here.
+
 ### Phase C — Trading core (maps to architecture Phase 4)
 - `features/wishlist`: want-list management, "open to trade" toggle on owned items.
 - `features/trades`:
@@ -235,5 +251,5 @@ Foundations (§1) are done — items 1–5 below (the original plan) are complet
 5. ~~Build the navigation shell (§1.7) and ship Milestone 1.~~ Done.
 5a. ~~Verify the app actually runs end-to-end on a device/emulator.~~ Done — confirmed working on Android (login → Collection tab shows seeded mock-server data). See the Metro babel-plugin fix noted in §0 if this regresses after touching `babel.config.js`.
 6. ~~Finish the rest of Phase A.~~ Done — see "Phase A status" in §2. **Next**: run the Milestone 2 flow on a physical Android device (real camera scan + photo upload), and get Google OAuth client IDs so social sign-in can be exercised.
-7. Create a real Firebase project and drop in `google-services.json`/`GoogleService-Info.plist` (gitignored, see §1.1) before wiring push notifications in Phase B.
+7. ~~Create a real Firebase project and drop in `google-services.json` (see §1.1) before wiring push notifications in Phase B.~~ Done for Android (Phase B step B0); iOS still needs an Apple Developer account.
 8. Add the GitHub Actions CI workflow from §4 (`tsc`, `eslint`, `jest` on every PR) — not yet created.

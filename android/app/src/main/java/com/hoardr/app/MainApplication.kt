@@ -1,4 +1,4 @@
-package com.hoardrapp
+package com.hoardr.app
 
 import android.app.Application
 import com.facebook.react.PackageList
