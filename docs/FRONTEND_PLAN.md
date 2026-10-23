@@ -27,7 +27,9 @@ Scope: the mobile app only (`C:\Users\ritti\AndroidStudioProjects\HoardrApp`). T
 
 **Phase A (§2) is implemented** against the mock server — see "Phase A status" under §2 for what exists, what's stubbed, and what still needs real credentials/devices.
 
-Not done yet: Phases B–D, the shelf/display-case customization UI, and Storybook/visual catalog for the design system.
+**Phase B (§2) is implemented** and was run on an Android emulator against the mock server — see "Phase B status" under §2. The one thing not yet seen working is a real push arriving (needs the Firebase service-account key on the mock server).
+
+Not done yet: Phases C–D, the shelf/display-case customization UI, and Storybook/visual catalog for the design system.
 
 ### Glossary — the three dev-time processes (easy to mix up)
 - **Gradle** (`./gradlew assembleDebug` / `npm run android`'s build step): compiles native Kotlin/Java/C++ into the installed `.apk`. Only needs re-running when native code/dependencies change.
@@ -185,7 +187,24 @@ Contract-first, same as Phase A. Each step is demoable on its own.
 - **B7 — Notifications inbox** ✅ (tests only — not yet tried on a device): `features/notifications` — 🔔 with unread count in the Feed header plus a badge on the Feed tab; `NotificationsScreen` (paged; sentences built in the app from `type` + actor so they're translated; opening it marks everything read but keeps what was new highlighted while you look; "Mark all read"; tap → the notification's `link`). Links go through `app/navigation/appLinks.ts` (`pathFromAppLink` → `linkTo`), which only follows `hoardr://` links — B8's push taps use the same. Unread count polls every 60s while the app is open, and **React Query's focus is now wired to the app coming to the foreground** (`wireFocusManager`), so stale data on screen refreshes on return. Deep link `hoardr://notifications`.
 - **B8 — Push (FCM)** ✅ (tests only — no push received on a device yet): `features/notifications/push.ts` — `usePushNotifications()` (mounted in `MainTabNavigator`, i.e. only while signed in): permission (Android 13+ via `PermissionsAndroid` `POST_NOTIFICATIONS` — Firebase's `requestPermission` is deprecated for that; iOS via Firebase), token → `POST /devices` (+ `onTokenRefresh`); a push while the app is open → `InAppBanner` (`banner.tsx`, rendered over everything in `RootNavigator`) + inbox/badge refetch; tap (background: `onNotificationOpenedApp`; cold start: `getInitialNotification`) → `openAppLink(data.link)`. `app/navigation/appLinks.ts` now has a `navigationRef` and `openAppLink`, which holds the link until navigation is ready and the user is signed in (`flushPendingAppLink`). Sign-out first unregisters the device (`DELETE /devices/{token}` with the still-valid session, then `deleteToken`) via the auth store's new `onBeforeSignOut` hooks (3 s cap, re-entry guarded — the call can itself 401). Background handler registered in `index.js` (no-op: the OS shows notification messages itself). Jest mock for `@react-native-firebase/messaging` in `jest.setup.js`.
   - **Trying it end to end** (needs a device/emulator with Google Play services): start the mock server with the Firebase service-account key — `FIREBASE_SERVICE_ACCOUNT=<path to key> npm run mock-server` — log in as the demo user, allow notifications, background the app, then `curl -X POST localhost:4000/dev/simulate -H "Content-Type: application/json" -d '{"action":"comment"}'` (see `mock-server/README.md`). Without the key the mock server only logs pushes.
-- **B9 — Verify**: tests alongside each step; Milestone 3 on an Android emulator via the simulate endpoint; write "Phase B status" here.
+- **B9 — Verify** ✅: see "Phase B status" below.
+
+#### Phase B status
+Done — B0–B8 above (each has its own notes), 139 Jest tests, `tsc` and `eslint` clean (0 errors), production JS bundle builds.
+
+**Run on a device (Android emulator, API 37, Play Store image, against the mock server):** log in → notification permission prompt → device registered (`POST /devices`); Feed tab (Following/Everyone, bell + tab badge with the unread count, posts with linked items and reactions); a simulated comment (`/dev/simulate`) appears in the inbox, which highlights new items and marks them read on open; tapping it opens the post with the new comment; adding a comment (appended, count bumped); reacting 👍 (optimistic, highlighted); composer → link an item (only public collections offered; the private one is hidden) → Post (top of the feed, draft kept while picking the item); own profile; search → follow Sam (button + follower count update); an expired session (mock server restarted) signs out cleanly via the silent-refresh failure.
+- **Bug found and fixed on the device**: a post's comment count in the feed could lag behind its own screen when others had commented since the feed loaded (the +1 was applied to each stale copy). Fetching a post now refreshes its copies in every list (`usePost` in `features/feed/api.ts`), with a test.
+
+**Not yet verified:**
+- **A real push arriving / being tapped.** Needs the Firebase service-account key: `FIREBASE_SERVICE_ACCOUNT=<path> npm run mock-server` (see B8 above). Without it the mock server only logs `[push] not configured …`, so the in-app banner (which reacts to a push) can't show either; the inbox and badge still update (polling every 60 s / on returning to the app).
+- Camera / library photos on posts and avatars (the emulator run used text posts), and the comment box with a full on-screen keyboard (the emulator only had a floating input toolbar).
+- iOS (no Mac) — including Apple push (APNs key needed, §1.1).
+
+**Things to know when running it:**
+- **Android 17 (API 37) debug builds ask for "nearby devices"** on first launch. That's `ACCESS_LOCAL_NETWORK`, added by React Native 0.88's *debug* manifest so the app can reach Metro and the mock server (`10.0.2.2`). Allow it (or `adb shell pm grant com.hoardr.app android.permission.ACCESS_LOCAL_NETWORK`); denying it leaves the app stuck on "Loading from 10.0.2.2:8081". Release builds don't request it.
+- **Emulator on this Windows machine**: the default launch hung "offline" (software OpenGL failed to load); this works: `emulator -avd Medium_Phone_API_37.0 -no-snapshot-load -gpu swiftshader_indirect -cores 4` (boots in ~35 s).
+- Restarting the mock server forgets every session (in-memory), so the app signs out on its next request — log in again.
+- The tab bar shows placeholder (crossed-box) icons: no tab icons were ever configured. Worth doing with the real design tokens (§1.4).
 
 ### Phase C — Trading core (maps to architecture Phase 4)
 - `features/wishlist`: want-list management, "open to trade" toggle on owned items.
@@ -258,3 +277,4 @@ Foundations (§1) are done — items 1–5 below (the original plan) are complet
 6. ~~Finish the rest of Phase A.~~ Done — see "Phase A status" in §2. **Next**: run the Milestone 2 flow on a physical Android device (real camera scan + photo upload), and get Google OAuth client IDs so social sign-in can be exercised.
 7. ~~Create a real Firebase project and drop in `google-services.json` (see §1.1) before wiring push notifications in Phase B.~~ Done for Android (Phase B step B0); iOS still needs an Apple Developer account.
 8. Add the GitHub Actions CI workflow from §4 (`tsc`, `eslint`, `jest` on every PR) — not yet created.
+9. ~~Phase B~~ Done — see "Phase B status" in §2. **Next**: see a real push end to end (Firebase service-account key on the mock server), then start Phase C (trading core) — contract-first again: trades/wishlist endpoints in `openapi.yaml` + `mock-server` before any screens.

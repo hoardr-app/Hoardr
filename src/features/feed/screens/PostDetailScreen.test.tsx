@@ -1,10 +1,11 @@
 import React from 'react';
 import { Alert } from 'react-native';
-import { fireEvent, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, waitFor } from '@testing-library/react-native';
 import { mockApi } from '@shared/testing/mockApi';
 import { renderWithProviders } from '@shared/testing/render';
 import { useAuthStore } from '@features/auth/store';
 import { post } from '../testing';
+import { FeedScreen } from './FeedScreen';
 import { PostDetailScreen } from './PostDetailScreen';
 
 const mockNavigation = { navigate: jest.fn(), push: jest.fn(), setOptions: jest.fn(), goBack: jest.fn() };
@@ -144,4 +145,28 @@ describe('writing', () => {
     await findByText('Post p1');
     expect(queryByRole('button', { name: 'More options' })).toBeNull();
   });
+});
+
+test('opening a post brings the feed’s older copy of it up to date', async () => {
+  let answerPost: () => void = () => {};
+  mockApi({
+    'GET /notifications/unread-count': { body: { count: 0 } },
+    'GET /feed': { body: { data: [post('p1', { commentCount: 2 })], nextCursor: null } },
+    // Someone commented since the feed loaded.
+    'GET /posts/{id}': () => new Promise(resolve => (answerPost = () => resolve({ body: post('p1', { commentCount: 3 }) }))),
+    'GET /posts/{id}/comments': { body: { data: [], nextCursor: null } },
+  });
+  const { findAllByText, queryByText } = await renderWithProviders(
+    <>
+      <FeedScreen />
+      <PostDetailScreen navigation={mockNavigation as never} route={{ key: 'k', name: 'PostDetail', params: { postId: 'p1' } }} />
+    </>,
+  );
+
+  // The post's screen starts from the feed's copy.
+  expect(await findAllByText('2 comments')).toHaveLength(2);
+  await act(async () => answerPost());
+
+  expect(await findAllByText('3 comments')).toHaveLength(2);
+  expect(queryByText('2 comments')).toBeNull();
 });

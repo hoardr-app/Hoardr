@@ -71,6 +71,9 @@ export function usePost(postId: string) {
     queryFn: async () => {
       const { data, error } = await apiClient.GET('/posts/{postId}', { params: { path: { postId } } });
       if (error) throw error;
+      // The lists' copies may be older (e.g. comments added since the feed loaded);
+      // bring them up to date, so counts match wherever the post shows.
+      updateInPages<Post>(queryClient, feedKeys.all, postId, () => data);
       return data;
     },
     placeholderData: () => findCachedPost(queryClient, postId),
