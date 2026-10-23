@@ -1,0 +1,138 @@
+import React from 'react';
+import { fireEvent, waitFor } from '@testing-library/react-native';
+import { mockApi } from '@shared/testing/mockApi';
+import { renderWithProviders } from '@shared/testing/render';
+import { useAuthStore } from '@features/auth/store';
+import { UserProfileScreen } from './UserProfileScreen';
+
+const mockNavigation = { navigate: jest.fn(), push: jest.fn(), setOptions: jest.fn() };
+jest.mock('@react-navigation/native', () => ({
+  ...jest.requireActual('@react-navigation/native'),
+  useNavigation: () => mockNavigation,
+}));
+
+const mira = (extra = {}) => ({
+  id: 'u_mira',
+  displayName: 'Mira K.',
+  avatarUrl: null,
+  bio: 'LEGO UCS sets.',
+  followerCount: 3,
+  followingCount: 1,
+  postCount: 2,
+  isFollowing: false,
+  isMe: false,
+  createdAt: '2026-01-01T00:00:00Z',
+  ...extra,
+});
+
+const collection = {
+  id: 'col_ucs',
+  userId: 'u_mira',
+  name: 'UCS LEGO',
+  visibility: 'public',
+  isTradeable: true,
+  itemKind: 'physical',
+  itemCount: 2,
+  totalEstimatedValue: 1750,
+  coverPhotoUrl: null,
+  createdAt: '2026-01-01T00:00:00Z',
+};
+
+const trade = {
+  id: 't1',
+  partner: { id: 'u_demo', displayName: 'Demo Collector', avatarUrl: null },
+  gave: [{ title: 'LEGO Slave I', photoUrl: null }],
+  received: [{ title: 'LEGO Snowspeeder', photoUrl: null }],
+  completedAt: '2026-10-01T00:00:00Z',
+};
+
+function renderScreen() {
+  return renderWithProviders(
+    <UserProfileScreen navigation={mockNavigation as never} route={{ key: 'k', name: 'UserProfile', params: { userId: 'u_mira' } }} />,
+  );
+}
+
+beforeEach(() => {
+  Object.values(mockNavigation).forEach(fn => fn.mockClear());
+  useAuthStore.setState({ status: 'signedIn', user: { id: 'u_demo', email: 'demo@hoardr.app', displayName: 'Demo Collector' } });
+});
+
+function mockProfileRoutes(extra: Parameters<typeof mockApi>[0] = {}) {
+  return mockApi({
+    'GET /users/{id}': { body: mira() },
+    'GET /users/{id}/collections': { body: { data: [collection] } },
+    'GET /users/{id}/trades': { body: { data: [trade], nextCursor: null } },
+    ...extra,
+  });
+}
+
+test('shows the profile, public collections and trade history; a collection opens read-only', async () => {
+  mockProfileRoutes();
+  const { findByText, getByText, getByRole } = await renderScreen();
+
+  expect(await findByText('Mira K.')).toBeTruthy();
+  expect(getByText('LEGO UCS sets.')).toBeTruthy();
+  expect(getByRole('button', { name: '3 followers. Show list' })).toBeTruthy();
+  expect(await findByText('Traded with Demo Collector')).toBeTruthy();
+
+  await fireEvent.press(getByRole('button', { name: /^UCS LEGO, 2 items/ }));
+  expect(mockNavigation.push).toHaveBeenCalledWith('PublicCollection', { collectionId: 'col_ucs' });
+
+  await fireEvent.press(getByRole('button', { name: '3 followers. Show list' }));
+  expect(mockNavigation.push).toHaveBeenCalledWith('FollowList', { userId: 'u_mira', kind: 'followers' });
+});
+
+test('following updates the button and count right away', async () => {
+  let resolveFollow: () => void = () => {};
+  const calls = mockProfileRoutes({
+    'PUT /users/{id}/follow': () =>
+      new Promise(resolve => {
+        resolveFollow = () => resolve({ body: mira({ isFollowing: true, followerCount: 4 }) });
+      }),
+  });
+  const { findByRole } = await renderScreen();
+
+  await fireEvent.press(await findByRole('button', { name: 'Follow Mira K.' }));
+  // While the request is still in flight.
+  try {
+    expect(await findByRole('button', { name: 'Unfollow Mira K.' })).toBeTruthy();
+    expect(await findByRole('button', { name: '4 followers. Show list' })).toBeTruthy();
+  } finally {
+    resolveFollow();
+  }
+  await waitFor(() => expect(calls.some(c => c.method === 'PUT' && c.path === '/users/u_mira/follow')).toBe(true));
+});
+
+test('a failed follow is rolled back', async () => {
+  mockProfileRoutes({ 'PUT /users/{id}/follow': { status: 500, body: { error: { code: 'boom', message: 'Nope' } } } });
+  const { findByRole } = await renderScreen();
+
+  await fireEvent.press(await findByRole('button', { name: 'Follow Mira K.' }));
+
+  expect(await findByRole('button', { name: 'Follow Mira K.' })).toBeTruthy();
+  expect(await findByRole('button', { name: '3 followers. Show list' })).toBeTruthy();
+});
+
+test('your own profile offers "Edit profile" instead of Follow, and opens your own collection', async () => {
+  mockApi({
+    'GET /users/{id}': { body: mira({ id: 'u_demo', displayName: 'Demo Collector', isMe: true }) },
+    'GET /users/{id}/collections': { body: { data: [{ ...collection, userId: 'u_demo' }] } },
+    'GET /users/{id}/trades': { body: { data: [], nextCursor: null } },
+  });
+  const { findByRole, getByRole, queryByRole, getByText } = await renderScreen();
+
+  await fireEvent.press(await findByRole('button', { name: 'Edit profile' }));
+  expect(mockNavigation.navigate).toHaveBeenCalledWith('EditProfile');
+  expect(queryByRole('button', { name: /^Follow/ })).toBeNull();
+  expect(getByText('No completed trades yet.')).toBeTruthy();
+
+  await fireEvent.press(getByRole('button', { name: /^UCS LEGO/ }));
+  expect(mockNavigation.navigate).toHaveBeenCalledWith('CollectionDetail', { collectionId: 'col_ucs' });
+});
+
+test('an unknown user shows "no longer exists"', async () => {
+  mockProfileRoutes({ 'GET /users/{id}': { status: 404, body: { error: { code: 'not_found', message: 'User not found' } } } });
+  const { findByText } = await renderScreen();
+
+  expect(await findByText('This collector no longer exists.')).toBeTruthy();
+});

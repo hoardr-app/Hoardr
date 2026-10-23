@@ -29,7 +29,7 @@ type Props = {
 
 export function CameraPermissionGate({ reason, children, fallback }: Props) {
   const theme = useTheme();
-  const { t } = useTranslation('items');
+  const { t } = useTranslation('common');
   const { hasPermission, canRequestPermission, requestPermission } = useCameraPermission();
 
   if (hasPermission) {

@@ -35,6 +35,10 @@ export const collectionsEn = {
     emptyTitle: 'No items yet',
     emptyMessage: 'Scan a barcode or add your first item to this collection.',
   },
+  public: {
+    notFound: 'This collection is private or no longer exists.',
+    emptyMessage: 'Nothing in this collection yet.',
+  },
   form: {
     intro: "Group items however you like — a series, a platform, a theme. You’ll add items to it next.",
     create: 'Create collection',

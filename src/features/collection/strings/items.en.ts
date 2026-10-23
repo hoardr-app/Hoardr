@@ -31,6 +31,9 @@ export const itemsEn = {
     deleteTitle: 'Delete item?',
     deleteBody: '"{{title}}" and its photos will be removed from your collection.',
   },
+  public: {
+    notFound: 'This item is private or no longer exists.',
+  },
   photos: {
     addPhoto: 'Add photo',
     photoA11y: 'Photo {{position}} of {{count}}',
@@ -81,13 +84,6 @@ export const itemsEn = {
     valueFormat: 'Enter an amount like 24.99',
     notesTooLong: 'Keep notes under 2000 characters',
   },
-  camera: {
-    accessNeeded: 'Camera access needed',
-    allow: 'Allow camera',
-    deniedBody: 'Camera access was turned off for Hoardr. You can turn it back on in Settings.',
-    openSettings: 'Open Settings',
-    noCamera: 'No camera found on this device.',
-  },
   scanner: {
     reason: 'Hoardr uses the camera to scan barcodes and fill in item details for you.',
     manualLabel: 'Or type the barcode',
@@ -99,16 +95,5 @@ export const itemsEn = {
   },
   photo: {
     reason: 'Hoardr uses the camera to photograph items in your collection.',
-    close: 'Close camera',
-    captured: 'Captured photo',
-    preparing: 'Preparing photo…',
-    uploading: 'Uploading…',
-    finishing: 'Finishing up…',
-    uploadProgress: 'Upload progress',
-    retake: 'Retake',
-    retryUpload: 'Retry upload',
-    usePhoto: 'Use photo',
-    takePhoto: 'Take photo',
-    captureFailed: 'Could not take the photo.',
   },
 } as const;

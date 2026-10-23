@@ -14,6 +14,7 @@ import { useCollection, useDeleteItem, useDeletePhoto, useItem, type ItemPhoto }
 import { conditionLabel } from '../conditionGrades';
 import { isUnsynced } from '../sync';
 import { useTagCategories, type ItemTag } from '../tagsApi';
+import { ItemTagRows } from '../components/ItemTagRows';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ItemDetail'>;
 
@@ -104,25 +105,8 @@ function PhotoStrip({ itemId, photos, onAddPhoto }: { itemId: string; photos: It
 }
 
 function TagRows({ collectionId, tags }: { collectionId: string; tags: ItemTag[] }) {
-  const theme = useTheme();
   const categories = useTagCategories(collectionId);
-  const rows = (categories.data ?? []).flatMap(category => {
-    const value = category.values.find(v => v.id === tags.find(t => t.categoryId === category.id)?.valueId);
-    return value ? [{ category: category.name, value: value.label }] : [];
-  });
-  if (!rows.length) return null;
-  return (
-    <View style={{ gap: theme.spacing.xs }}>
-      {rows.map(row => (
-        <View key={row.category} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: theme.spacing.md }}>
-          <Text variant="caption" color="secondary">
-            {row.category}
-          </Text>
-          <Text style={{ fontWeight: theme.typography.weights.medium }}>{row.value}</Text>
-        </View>
-      ))}
-    </View>
-  );
+  return <ItemTagRows categories={categories.data ?? []} tags={tags} />;
 }
 
 function CollectionLink({ collectionId, onPress }: { collectionId: string; onPress: () => void }) {

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { apiClient } from '@shared/api/client';
 import type { components } from '@shared/api/generated/schema';
-import { usePhotoUpload, type UploadStage } from '@shared/api/upload';
+import { usePhotoUpload } from '@shared/api/upload';
 import { i18n } from '@shared/i18n';
 import { uuidv4 } from '@shared/utils/id';
 import { commit, withPendingOps } from './sync';
@@ -278,8 +278,6 @@ export function useDeletePhoto(itemId: string) {
     },
   });
 }
-
-export type { UploadStage };
 
 /** Photo pipeline (shared/api/upload.ts), then attach the uploaded key to the item. */
 export function useUploadItemPhoto(itemId: string) {

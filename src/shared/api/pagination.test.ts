@@ -28,6 +28,14 @@ test('updateInPages changes the entry in every list under the key prefix, and no
   expect(n(['other'])).toBe(0);
 });
 
+test('non-paged queries under the same prefix are left alone', () => {
+  const client = setup();
+  client.setQueryData(['feed', 'profile'], { id: 'a', n: 0 });
+  updateInPages<Entry>(client, ['feed'], 'a', e => ({ ...e, n: 1 }));
+
+  expect(client.getQueryData(['feed', 'profile'])).toEqual({ id: 'a', n: 0 });
+});
+
 test('removeFromPages drops the entry from every page', () => {
   const client = setup();
   removeFromPages(client, ['feed'], 'a');

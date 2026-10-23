@@ -34,6 +34,8 @@ type AuthState = {
    * Otherwise (e.g. session expired) they stay saved for when this user signs back in.
    */
   signOut: (options?: { discardUnsynced?: boolean }) => Promise<void>;
+  /** Keeps the saved session's copy of the user in step with profile edits. */
+  updateUser: (patch: Partial<Omit<AuthUser, 'id'>>) => Promise<void>;
 };
 
 const KEYCHAIN_SERVICE = 'hoardr.session';
@@ -89,6 +91,18 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     // around for whoever signs in next on this device.
     queryClient.clear();
     void signOutOfProviders();
+  },
+
+  updateUser: async patch => {
+    const user = get().user;
+    if (!user) return;
+    const next = { ...user, ...patch };
+    set({ user: next });
+    const creds = await Keychain.getGenericPassword({ service: KEYCHAIN_SERVICE });
+    if (creds) {
+      const session: StoredSession = JSON.parse(creds.password);
+      await persistSession({ ...session, user: next });
+    }
   },
 }));
 

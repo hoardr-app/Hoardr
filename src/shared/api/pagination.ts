@@ -40,9 +40,12 @@ export function useCursorQuery<T>({
 
 type WithId = { id: string };
 
+// A prefix like ['users'] can also match non-paged queries (a profile); leave those alone.
+const isPages = <T>(data: unknown): data is Pages<T> => Array.isArray((data as Pages<T> | undefined)?.pages);
+
 function mapPages<T>(queryClient: QueryClient, queryKey: QueryKey, fn: (data: T[], pageIndex: number) => T[]) {
-  queryClient.setQueriesData<Pages<T>>({ queryKey }, old =>
-    old ? { ...old, pages: old.pages.map((page, i) => ({ ...page, data: fn(page.data, i) })) } : old,
+  queryClient.setQueriesData<unknown>({ queryKey }, (old: unknown) =>
+    isPages<T>(old) ? { ...old, pages: old.pages.map((page, i) => ({ ...page, data: fn(page.data, i) })) } : old,
   );
 }
 
@@ -63,8 +66,8 @@ export function prependToPages<T extends WithId>(queryClient: QueryClient, query
 
 /** Appends `entry` to the last loaded page (oldest-first lists, e.g. comments). */
 export function appendToPages<T extends WithId>(queryClient: QueryClient, queryKey: QueryKey, entry: T) {
-  queryClient.setQueriesData<Pages<T>>({ queryKey }, old => {
-    if (!old || old.pages.some(p => p.data.some(e => e.id === entry.id))) return old;
+  queryClient.setQueriesData<unknown>({ queryKey }, (old: unknown) => {
+    if (!isPages<T>(old) || old.pages.some(p => p.data.some(e => e.id === entry.id))) return old;
     const last = old.pages.length - 1;
     return { ...old, pages: old.pages.map((page, i) => (i === last ? { ...page, data: [...page.data, entry] } : page)) };
   });

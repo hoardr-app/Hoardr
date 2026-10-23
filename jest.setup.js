@@ -43,6 +43,19 @@ jest.mock('@react-native-google-signin/google-signin', () => ({
   isSuccessResponse: response => response?.type === 'success',
 }));
 
+// In-memory stand-in for the OS keychain (no native module under Jest).
+jest.mock('react-native-keychain', () => {
+  const saved = new Map();
+  return {
+    setGenericPassword: jest.fn(async (username, password, { service } = {}) => {
+      saved.set(service, { username, password, service });
+      return true;
+    }),
+    getGenericPassword: jest.fn(async ({ service } = {}) => saved.get(service) ?? false),
+    resetGenericPassword: jest.fn(async ({ service } = {}) => saved.delete(service)),
+  };
+});
+
 
 // openapi-fetch captures globalThis.fetch when the API client module loads, so
 // install the mock before anything imports it. Tests program it per-route via
