@@ -13,11 +13,6 @@ function issueTokens(user) {
   return { accessToken, refreshToken };
 }
 
-function publicUser(user) {
-  const { password, ...rest } = user;
-  return rest;
-}
-
 function requireAuth(req, res, next) {
   const header = req.headers.authorization || '';
   const token = header.startsWith('Bearer ') ? header.slice(7) : null;
@@ -29,4 +24,4 @@ function requireAuth(req, res, next) {
   next();
 }
 
-module.exports = { issueTokens, publicUser, requireAuth };
+module.exports = { issueTokens, requireAuth };

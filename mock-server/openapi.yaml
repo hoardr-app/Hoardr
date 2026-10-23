@@ -36,11 +36,19 @@ components:
     User:
       type: object
       required: [id, email, displayName]
+      description: >
+        The signed-in user's own account. Contains private fields (email), so
+        it's only ever returned to that user; other users are UserSummary /
+        UserProfile.
       properties:
         id: { type: string }
         email: { type: string, format: email }
         displayName: { type: string }
-        avatarUrl: { type: string, nullable: true }
+        avatarUrl:
+          type: string
+          nullable: true
+          description: Shown to its owner right away, to others only once moderation approves it.
+        bio: { type: string, nullable: true }
         trustScore: { type: number, nullable: true }
         createdAt: { type: string, format: date-time }
 
@@ -396,6 +404,335 @@ components:
       properties:
         barcode: { type: string }
 
+    # ---- social (Phase B) ----
+
+    UserSummary:
+      type: object
+      required: [id, displayName, avatarUrl]
+      description: How another user appears in lists, posts and comments. No private fields.
+      properties:
+        id: { type: string }
+        displayName: { type: string }
+        avatarUrl:
+          type: string
+          nullable: true
+          description: Null until the avatar passes moderation (except for the user themselves).
+
+    UserListEntry:
+      allOf:
+        - { $ref: '#/components/schemas/UserSummary' }
+        - type: object
+          required: [isFollowing]
+          properties:
+            isFollowing: { type: boolean, description: Whether the current user follows this user. }
+
+    UserProfile:
+      type: object
+      required: [id, displayName, avatarUrl, bio, followerCount, followingCount, postCount, isFollowing, isMe, createdAt]
+      properties:
+        id: { type: string }
+        displayName: { type: string }
+        avatarUrl: { type: string, nullable: true }
+        bio: { type: string, nullable: true }
+        followerCount: { type: integer }
+        followingCount: { type: integer }
+        postCount: { type: integer }
+        isFollowing: { type: boolean, description: Whether the current user follows this user. Always false for yourself. }
+        isMe: { type: boolean }
+        createdAt: { type: string, format: date-time }
+
+    UpdateMeRequest:
+      type: object
+      description: Partial update of the current user's profile.
+      properties:
+        displayName: { type: string, minLength: 1, maxLength: 50 }
+        bio:
+          type: string
+          nullable: true
+          maxLength: 300
+          description: Empty string or null clears it.
+
+    SetAvatarRequest:
+      type: object
+      required: [photoKey]
+      description: A photoKey from POST /me/avatar/upload-url whose bytes have been uploaded.
+      properties:
+        photoKey: { type: string }
+
+    UserListPage:
+      type: object
+      required: [data, nextCursor]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/UserListEntry' }
+        nextCursor: { type: string, nullable: true, description: Pass as ?cursor= for the next page; null on the last page. }
+
+    ReactionType:
+      type: string
+      enum: [like, love, fire, wow]
+      description: >
+        A small fixed set (the app maps them to emoji). Each user has at most
+        one reaction per post; reacting again with another type replaces it.
+
+    ReactionCounts:
+      type: object
+      required: [like, love, fire, wow]
+      properties:
+        like: { type: integer }
+        love: { type: integer }
+        fire: { type: integer }
+        wow: { type: integer }
+
+    PostReactions:
+      type: object
+      required: [reactionCounts, myReaction]
+      properties:
+        reactionCounts: { $ref: '#/components/schemas/ReactionCounts' }
+        myReaction:
+          allOf: [{ $ref: '#/components/schemas/ReactionType' }]
+          nullable: true
+
+    SetReactionRequest:
+      type: object
+      required: [type]
+      properties:
+        type: { $ref: '#/components/schemas/ReactionType' }
+
+    PostPhoto:
+      type: object
+      required: [url, moderationStatus]
+      properties:
+        url: { type: string }
+        moderationStatus:
+          type: string
+          enum: [pending, approved, rejected]
+          description: >
+            Only the author ever sees a pending/rejected photo; for everyone
+            else the post's photo is null until it's approved.
+
+    LinkedItem:
+      type: object
+      required: [id, collectionId, title, conditionGrade, photoUrl]
+      description: >
+        The item a post is about, as it is now (not a snapshot). The post's
+        `item` becomes null if the item is deleted or its collection is made
+        private.
+      properties:
+        id: { type: string }
+        collectionId: { type: string }
+        title: { type: string }
+        conditionGrade:
+          allOf: [{ $ref: '#/components/schemas/ConditionGrade' }]
+          nullable: true
+        photoUrl: { type: string, nullable: true, description: First approved photo. }
+
+    Post:
+      type: object
+      required: [id, author, text, photo, item, reactionCounts, myReaction, commentCount, createdAt]
+      properties:
+        id: { type: string }
+        author: { $ref: '#/components/schemas/UserSummary' }
+        text: { type: string, description: May be empty when the post has a photo. }
+        photo:
+          allOf: [{ $ref: '#/components/schemas/PostPhoto' }]
+          nullable: true
+        item:
+          allOf: [{ $ref: '#/components/schemas/LinkedItem' }]
+          nullable: true
+        reactionCounts: { $ref: '#/components/schemas/ReactionCounts' }
+        myReaction:
+          allOf: [{ $ref: '#/components/schemas/ReactionType' }]
+          nullable: true
+        commentCount: { type: integer }
+        createdAt: { type: string, format: date-time }
+
+    CreatePostRequest:
+      type: object
+      description: Needs non-empty text or a photo (or both).
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: >
+            Optional client-generated id (UUID). Makes the request idempotent:
+            repeating a create with the same id returns the existing post (200)
+            instead of a duplicate.
+        text: { type: string, maxLength: 2000 }
+        photoKey:
+          type: string
+          nullable: true
+          description: From POST /posts/photos/upload-url, after uploading the bytes.
+        itemId:
+          type: string
+          nullable: true
+          description: One of the author's own items, in a public collection.
+
+    PostPage:
+      type: object
+      required: [data, nextCursor]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Post' }
+        nextCursor: { type: string, nullable: true, description: Pass as ?cursor= for the next page; null on the last page. }
+
+    Comment:
+      type: object
+      required: [id, postId, author, text, createdAt]
+      properties:
+        id: { type: string }
+        postId: { type: string }
+        author: { $ref: '#/components/schemas/UserSummary' }
+        text: { type: string }
+        createdAt: { type: string, format: date-time }
+
+    CreateCommentRequest:
+      type: object
+      required: [text]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: >
+            Optional client-generated id (UUID). Makes the request idempotent:
+            repeating a create with the same id returns the existing comment
+            (200) instead of a duplicate.
+        text: { type: string, minLength: 1, maxLength: 1000 }
+
+    CommentPage:
+      type: object
+      required: [data, nextCursor]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Comment' }
+        nextCursor: { type: string, nullable: true, description: Pass as ?cursor= for the next page; null on the last page. }
+
+    NotificationType:
+      type: string
+      enum: [post_reaction, post_comment, new_follower]
+
+    Notification:
+      type: object
+      required: [id, type, actor, postId, preview, link, readAt, createdAt]
+      description: >
+        The app builds the sentence from `type` + `actor` (so it's localized);
+        `preview` is the comment text / post excerpt to quote, if any.
+      properties:
+        id: { type: string }
+        type: { $ref: '#/components/schemas/NotificationType' }
+        actor: { $ref: '#/components/schemas/UserSummary' }
+        postId: { type: string, nullable: true }
+        reaction:
+          allOf: [{ $ref: '#/components/schemas/ReactionType' }]
+          nullable: true
+          description: Set for post_reaction.
+        preview: { type: string, nullable: true }
+        link:
+          type: string
+          description: In-app deep link to open on tap, e.g. hoardr://posts/{id} or hoardr://users/{id}. Push payloads carry the same value in data.link.
+        readAt: { type: string, format: date-time, nullable: true }
+        createdAt: { type: string, format: date-time }
+
+    NotificationPage:
+      type: object
+      required: [data, nextCursor]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Notification' }
+        nextCursor: { type: string, nullable: true, description: Pass as ?cursor= for the next page; null on the last page. }
+
+    UnreadCount:
+      type: object
+      required: [count]
+      properties:
+        count: { type: integer }
+
+    MarkNotificationsReadRequest:
+      type: object
+      properties:
+        ids:
+          type: array
+          items: { type: string }
+          description: Notifications to mark read. Omit to mark all of them read.
+
+    RegisterDeviceRequest:
+      type: object
+      required: [token, platform]
+      properties:
+        token: { type: string, description: FCM registration token }
+        platform: { type: string, enum: [android, ios] }
+
+    TradeHistoryItem:
+      type: object
+      required: [title, photoUrl]
+      properties:
+        title: { type: string }
+        photoUrl: { type: string, nullable: true }
+
+    TradeHistoryEntry:
+      type: object
+      required: [id, partner, gave, received, completedAt]
+      description: >
+        A completed trade, from the profile owner's side. Placeholder shape
+        until Phase C defines trades fully; the mock seeds a few.
+      properties:
+        id: { type: string }
+        partner: { $ref: '#/components/schemas/UserSummary' }
+        gave:
+          type: array
+          items: { $ref: '#/components/schemas/TradeHistoryItem' }
+        received:
+          type: array
+          items: { $ref: '#/components/schemas/TradeHistoryItem' }
+        completedAt: { type: string, format: date-time }
+
+    TradeHistoryPage:
+      type: object
+      required: [data, nextCursor]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/TradeHistoryEntry' }
+        nextCursor: { type: string, nullable: true, description: Pass as ?cursor= for the next page; null on the last page. }
+
+  parameters:
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      schema: { type: string }
+      description: Opaque; the nextCursor of the previous page. Omit for the first page.
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+    UserId:
+      name: userId
+      in: path
+      required: true
+      schema: { type: string }
+    PostId:
+      name: postId
+      in: path
+      required: true
+      schema: { type: string }
+
+  responses:
+    NotFound:
+      description: Not found (or not visible to you)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    BadRequest:
+      description: Invalid request
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
 paths:
   /auth/signup:
     post:
@@ -537,6 +874,7 @@ paths:
     get:
       operationId: getCollection
       security: [{ bearerAuth: [] }]
+      description: Your own collections, or another user's public one (read-only).
       responses:
         '200':
           description: Collection
@@ -544,7 +882,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Collection' }
         '404':
-          description: Not found (or not yours)
+          description: Not found (or someone else's private collection)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -594,6 +932,9 @@ paths:
     get:
       operationId: listItems
       security: [{ bearerAuth: [] }]
+      description: >
+        Your own collection, or another user's public one. Other users only
+        see approved photos.
       parameters:
         - name: collectionId
           in: path
@@ -611,6 +952,11 @@ paths:
                   data:
                     type: array
                     items: { $ref: '#/components/schemas/Item' }
+        '404':
+          description: Not found (or someone else's private collection)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
     post:
       operationId: createItem
       security: [{ bearerAuth: [] }]
@@ -655,6 +1001,7 @@ paths:
     get:
       operationId: listTagCategories
       security: [{ bearerAuth: [] }]
+      description: Your own collection, or another user's public one.
       responses:
         '200':
           description: The collection's tag categories (oldest first), values ordered by position
@@ -883,6 +1230,7 @@ paths:
     get:
       operationId: getCollectionStats
       security: [{ bearerAuth: [] }]
+      description: Your own collection, or another user's public one.
       parameters:
         - name: collectionId
           in: path
@@ -904,6 +1252,9 @@ paths:
     get:
       operationId: getItem
       security: [{ bearerAuth: [] }]
+      description: >
+        Your own item, or one in another user's public collection (read-only;
+        only approved photos).
       parameters:
         - name: itemId
           in: path
@@ -1060,3 +1411,479 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+
+  # ---- social (Phase B) ----
+
+  /me:
+    get:
+      operationId: getMe
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: The signed-in user's account
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+    patch:
+      operationId: updateMe
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateMeRequest' }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+
+  /me/avatar/upload-url:
+    post:
+      operationId: createAvatarUploadTicket
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PhotoUploadTicketRequest' }
+      responses:
+        '201':
+          description: Pre-signed upload URL (same flow as item photos)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PhotoUploadTicket' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+
+  /me/avatar:
+    put:
+      operationId: setAvatar
+      security: [{ bearerAuth: [] }]
+      description: Replaces the avatar. Others see it once moderation approves it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetAvatarRequest' }
+      responses:
+        '200':
+          description: Avatar set
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '400':
+          description: Nothing was uploaded under this photoKey
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    delete:
+      operationId: removeAvatar
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Avatar removed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+
+  /users:
+    get:
+      operationId: searchUsers
+      security: [{ bearerAuth: [] }]
+      description: Users whose display name contains q (case-insensitive), excluding yourself.
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { type: string, minLength: 1 }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Matching users
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserListPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+
+  /users/{userId}:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    get:
+      operationId: getUserProfile
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Public profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserProfile' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /users/{userId}/collections:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    get:
+      operationId: listUserCollections
+      security: [{ bearerAuth: [] }]
+      description: >
+        The user's PUBLIC collections, newest first — also for yourself (it's
+        what others see; your full list is GET /collections).
+      responses:
+        '200':
+          description: Public collections
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Collection' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /users/{userId}/posts:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    get:
+      operationId: listUserPosts
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: The user's posts, newest first
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PostPage' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /users/{userId}/trades:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    get:
+      operationId: listUserTradeHistory
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Completed trades, newest first
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TradeHistoryPage' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /users/{userId}/follow:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    put:
+      operationId: followUser
+      security: [{ bearerAuth: [] }]
+      description: Idempotent — following someone you already follow is a no-op.
+      responses:
+        '200':
+          description: The followed user's profile, with updated counts
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserProfile' }
+        '400':
+          description: You can't follow yourself
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      operationId: unfollowUser
+      security: [{ bearerAuth: [] }]
+      description: Idempotent.
+      responses:
+        '200':
+          description: The user's profile, with updated counts
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserProfile' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /users/{userId}/followers:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    get:
+      operationId: listFollowers
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Followers, most recent first
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserListPage' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /users/{userId}/following:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    get:
+      operationId: listFollowing
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Users this user follows, most recent first
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserListPage' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /feed:
+    get:
+      operationId: getFeed
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: scope
+          in: query
+          required: false
+          schema: { type: string, enum: [following, everyone], default: following }
+          description: following = people you follow plus yourself; everyone = all posts.
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Posts, newest first
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PostPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+
+  /posts:
+    post:
+      operationId: createPost
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreatePostRequest' }
+      responses:
+        '200':
+          description: Replay of an earlier create with the same id; returns the existing post
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Post' }
+        '201':
+          description: Posted (a photo is moderated asynchronously)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Post' }
+        '400':
+          description: No text or photo, text too long, nothing uploaded under photoKey, or itemId isn't one of your public items
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /posts/photos/upload-url:
+    post:
+      operationId: createPostPhotoUploadTicket
+      security: [{ bearerAuth: [] }]
+      description: Upload the photo first, then pass the photoKey to POST /posts.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PhotoUploadTicketRequest' }
+      responses:
+        '201':
+          description: Pre-signed upload URL
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PhotoUploadTicket' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+
+  /posts/{postId}:
+    parameters:
+      - $ref: '#/components/parameters/PostId'
+    get:
+      operationId: getPost
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Post
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Post' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      operationId: deletePost
+      security: [{ bearerAuth: [] }]
+      description: Your own posts only. Deletes its comments and reactions too.
+      responses:
+        '204':
+          description: Deleted
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /posts/{postId}/reaction:
+    parameters:
+      - $ref: '#/components/parameters/PostId'
+    put:
+      operationId: setReaction
+      security: [{ bearerAuth: [] }]
+      description: Sets (or replaces) your reaction to the post.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetReactionRequest' }
+      responses:
+        '200':
+          description: The post's reactions after the change
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PostReactions' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      operationId: removeReaction
+      security: [{ bearerAuth: [] }]
+      description: Idempotent.
+      responses:
+        '200':
+          description: The post's reactions after the change
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PostReactions' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /posts/{postId}/comments:
+    parameters:
+      - $ref: '#/components/parameters/PostId'
+    get:
+      operationId: listComments
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Comments, oldest first
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CommentPage' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      operationId: createComment
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateCommentRequest' }
+      responses:
+        '200':
+          description: Replay of an earlier create with the same id; returns the existing comment
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Comment' }
+        '201':
+          description: Comment added
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Comment' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /comments/{commentId}:
+    parameters:
+      - name: commentId
+        in: path
+        required: true
+        schema: { type: string }
+    delete:
+      operationId: deleteComment
+      security: [{ bearerAuth: [] }]
+      description: Allowed for the comment's author and for the post's author.
+      responses:
+        '204':
+          description: Deleted
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /notifications:
+    get:
+      operationId: listNotifications
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Notifications, newest first
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotificationPage' }
+
+  /notifications/unread-count:
+    get:
+      operationId: getUnreadNotificationCount
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Number of unread notifications
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UnreadCount' }
+
+  /notifications/read:
+    post:
+      operationId: markNotificationsRead
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MarkNotificationsReadRequest' }
+      responses:
+        '200':
+          description: Unread count after the change
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UnreadCount' }
+
+  /devices:
+    post:
+      operationId: registerDevice
+      security: [{ bearerAuth: [] }]
+      description: >
+        Registers this device's push token for the current user. Idempotent; a
+        token registered to another user moves to this one (shared device,
+        different account).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterDeviceRequest' }
+      responses:
+        '204':
+          description: Registered
+        '400': { $ref: '#/components/responses/BadRequest' }
+
+  /devices/{token}:
+    delete:
+      operationId: unregisterDevice
+      security: [{ bearerAuth: [] }]
+      description: Stops pushes to this device (call on sign-out). Idempotent.
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '204':
+          description: Unregistered
