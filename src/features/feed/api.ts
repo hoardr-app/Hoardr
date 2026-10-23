@@ -1,8 +1,9 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { apiClient } from '@shared/api/client';
 import type { components } from '@shared/api/generated/schema';
-import { useCursorQuery, type Pages } from '@shared/api/pagination';
+import { appendToPages, removeFromPages, updateInPages, useCursorQuery, type Pages } from '@shared/api/pagination';
 import { NOT_PERSISTED } from '@shared/api/queryClient';
+import { uuidv4 } from '@shared/utils/id';
 import { useAuthStore } from '@features/auth/store';
 
 export type Post = components['schemas']['Post'];
@@ -53,7 +54,7 @@ export function useUserPosts(userId: string) {
 }
 
 /** The copy of a post in any cached list — shown instantly when opening it from a feed. */
-export function findCachedPost(queryClient: ReturnType<typeof useQueryClient>, postId: string): Post | undefined {
+export function findCachedPost(queryClient: QueryClient, postId: string): Post | undefined {
   return queryClient
     .getQueriesData<Pages<Post>>({ queryKey: feedKeys.all })
     .flatMap(([, data]) => data?.pages.flatMap(p => p.data) ?? [])
@@ -84,6 +85,109 @@ export function useComments(postId: string) {
       const { data, error } = await apiClient.GET('/posts/{postId}/comments', { params: { path: { postId }, query: { cursor } } });
       if (error) throw error;
       return data;
+    },
+  });
+}
+
+// ---- writes ----
+// Online-only (not queued in the outbox): the UI explains instead of acting
+// when offline. Each change is applied to every cached copy of the post —
+// both feeds, the author's profile list and the post's own screen.
+
+/** Applies `update` to the post wherever it's cached. */
+export function patchPost(queryClient: QueryClient, postId: string, update: (post: Post) => Post) {
+  updateInPages<Post>(queryClient, feedKeys.all, postId, update);
+  queryClient.setQueryData<Post>(feedKeys.post(postId), old => (old ? update(old) : old));
+}
+
+type Reactions = Pick<Post, 'reactionCounts' | 'myReaction'>;
+
+/** The post's reactions after the user's reaction becomes `next` (null = removed). */
+export function withMyReaction(post: Reactions, next: ReactionType | null): Reactions {
+  const reactionCounts = { ...post.reactionCounts };
+  if (post.myReaction) reactionCounts[post.myReaction] = Math.max(0, reactionCounts[post.myReaction] - 1);
+  if (next) reactionCounts[next] += 1;
+  return { reactionCounts, myReaction: next };
+}
+
+/** Sets (or with `type: null` removes) your reaction — shown immediately, rolled back if it fails. */
+export function useSetReaction() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ post, type }: { post: Post; type: ReactionType | null }) => {
+      const path = { params: { path: { postId: post.id } } };
+      const { data, error } = type
+        ? await apiClient.PUT('/posts/{postId}/reaction', { ...path, body: { type } })
+        : await apiClient.DELETE('/posts/{postId}/reaction', path);
+      if (error) throw error;
+      return data;
+    },
+    onMutate: ({ post, type }) => {
+      const before: Reactions = { reactionCounts: post.reactionCounts, myReaction: post.myReaction };
+      patchPost(queryClient, post.id, p => ({ ...p, ...withMyReaction(p, type) }));
+      return { before };
+    },
+    onError: (_error, { post }, context) => {
+      if (context) patchPost(queryClient, post.id, p => ({ ...p, ...context.before }));
+    },
+    // The server's counts include other people's reactions since we loaded.
+    onSuccess: (reactions, { post }) => patchPost(queryClient, post.id, p => ({ ...p, ...reactions })),
+  });
+}
+
+export function useAddComment(postId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (text: string) => {
+      // Client id: a retry after a lost response can't post the comment twice.
+      const { data, error } = await apiClient.POST('/posts/{postId}/comments', {
+        params: { path: { postId } },
+        body: { id: uuidv4(), text },
+      });
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: comment => {
+      const comments = queryClient.getQueryData<Pages<Comment>>(feedKeys.comments(postId));
+      // Oldest first: the new comment belongs at the very end. If not every page
+      // is loaded yet, it'll arrive with the last one instead.
+      if (comments && comments.pages[comments.pages.length - 1]?.nextCursor === null) {
+        appendToPages(queryClient, feedKeys.comments(postId), comment);
+      } else {
+        void queryClient.invalidateQueries({ queryKey: feedKeys.comments(postId) });
+      }
+      patchPost(queryClient, postId, p => ({ ...p, commentCount: p.commentCount + 1 }));
+    },
+  });
+}
+
+/** Your own comment, or any comment on your own post. */
+export function useDeleteComment(postId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (commentId: string) => {
+      const { error } = await apiClient.DELETE('/comments/{commentId}', { params: { path: { commentId } } });
+      if (error) throw error;
+    },
+    onSuccess: (_data, commentId) => {
+      removeFromPages(queryClient, feedKeys.comments(postId), commentId);
+      patchPost(queryClient, postId, p => ({ ...p, commentCount: Math.max(0, p.commentCount - 1) }));
+    },
+  });
+}
+
+export function useDeletePost() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (post: Post) => {
+      const { error } = await apiClient.DELETE('/posts/{postId}', { params: { path: { postId: post.id } } });
+      if (error) throw error;
+    },
+    onSuccess: (_data, post) => {
+      // Its own screen closes itself; removing that query here would make it refetch (404) first.
+      removeFromPages(queryClient, feedKeys.all, post.id);
+      // The author's post count.
+      void queryClient.invalidateQueries({ queryKey: ['users', post.author.id, 'profile'] });
     },
   });
 }

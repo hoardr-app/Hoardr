@@ -1,52 +1,85 @@
 import React from 'react';
-import { Image, Pressable, View } from 'react-native';
+import { Alert, Image, Pressable, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useTranslation } from 'react-i18next';
 import { Avatar, Badge, Card, Text } from '@shared/components';
 import { useTheme } from '@shared/theme/ThemeProvider';
 import { formatRelativeTime } from '@shared/utils/format';
+import { useIsOnline } from '@shared/offline/network';
 import type { RootStackParamList } from '@app/navigation/RootNavigator';
 import { useAuthStore } from '@features/auth/store';
 import { conditionLabel } from '@features/collection/conditionGrades';
 import { Thumbnail } from '@features/collection/components/Thumbnail';
-import { REACTION_EMOJI, REACTION_TYPES, type Post } from '../api';
+import { useDeletePost, type Post } from '../api';
+import { ReactionBar } from './ReactionBar';
 
 type Props = {
   post: Post;
   /** In a list: tapping the post opens it. On the post's own screen there's nothing to open. */
   onOpen?: () => void;
+  /** After the author deleted it (e.g. close the post's screen). */
+  onDeleted?: () => void;
 };
 
 /** A post: author, text, photo, the item it's about, and its reactions/comments. */
-export function PostCard({ post, onOpen }: Props) {
+export function PostCard({ post, onOpen, onDeleted }: Props) {
   const theme = useTheme();
-  const { t } = useTranslation('feed');
+  const { t } = useTranslation(['feed', 'common']);
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const myId = useAuthStore(s => s.user?.id);
   const isMine = post.author.id === myId;
   const name = post.author.displayName;
 
+  const online = useIsOnline();
+  const deletePost = useDeletePost();
+
   const openItem = (itemId: string) => (isMine ? navigation.push('ItemDetail', { itemId }) : navigation.push('PublicItem', { itemId }));
-  const reactions = REACTION_TYPES.filter(type => post.reactionCounts[type] > 0);
-  const reactionTotal = REACTION_TYPES.reduce((sum, type) => sum + post.reactionCounts[type], 0);
+  const confirmDelete = () => {
+    if (!online) {
+      Alert.alert(t('actions.offline'));
+      return;
+    }
+    Alert.alert(t('actions.deletePostTitle'), t('actions.deletePostBody'), [
+      { text: t('common:actions.cancel'), style: 'cancel' },
+      {
+        text: t('common:actions.delete'),
+        style: 'destructive',
+        onPress: () => deletePost.mutate(post, { onSuccess: onDeleted, onError: () => Alert.alert(t('actions.deleteFailed')) }),
+      },
+    ]);
+  };
+  const showMore = () =>
+    Alert.alert(t('actions.more'), undefined, [
+      { text: t('actions.deletePost'), style: 'destructive', onPress: confirmDelete },
+      { text: t('common:actions.cancel'), style: 'cancel' },
+    ]);
 
   return (
     <Card style={{ gap: theme.spacing.md }}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t('post.openAuthor', { name })}
-        accessibilityHint={formatRelativeTime(post.createdAt, { long: true })}
-        onPress={() => navigation.push('UserProfile', { userId: post.author.id })}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm }}>
-        <Avatar uri={post.author.avatarUrl} name={name} />
-        <Text style={{ flex: 1, fontWeight: theme.typography.weights.bold }} numberOfLines={1}>
-          {name}
-        </Text>
-        <Text variant="caption" color="secondary">
-          {formatRelativeTime(post.createdAt)}
-        </Text>
-      </Pressable>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('post.openAuthor', { name })}
+          accessibilityHint={formatRelativeTime(post.createdAt, { long: true })}
+          onPress={() => navigation.push('UserProfile', { userId: post.author.id })}
+          style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm }}>
+          <Avatar uri={post.author.avatarUrl} name={name} />
+          <Text style={{ flex: 1, fontWeight: theme.typography.weights.bold }} numberOfLines={1}>
+            {name}
+          </Text>
+          <Text variant="caption" color="secondary">
+            {formatRelativeTime(post.createdAt)}
+          </Text>
+        </Pressable>
+        {isMine ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={t('actions.more')} onPress={showMore} hitSlop={theme.spacing.md} disabled={deletePost.isPending}>
+            <Text variant="title" color="secondary" style={{ paddingHorizontal: theme.spacing.xs }}>
+              ⋯
+            </Text>
+          </Pressable>
+        ) : null}
+      </View>
 
       {post.text ? (
         <Pressable disabled={!onOpen} onPress={onOpen} accessibilityRole={onOpen ? 'button' : 'text'}>
@@ -100,15 +133,8 @@ export function PostCard({ post, onOpen }: Props) {
       ) : null}
 
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.md }}>
-        <View
-          style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.sm }}
-          accessible
-          accessibilityLabel={reactionTotal ? t('post.reactionsA11y', { count: reactionTotal }) : undefined}>
-          {reactions.map(type => (
-            <Text key={type} variant="caption" color={post.myReaction === type ? 'brand' : 'secondary'}>
-              {t('post.reactionCount', { emoji: REACTION_EMOJI[type], count: post.reactionCounts[type] })}
-            </Text>
-          ))}
+        <View style={{ flex: 1 }}>
+          <ReactionBar post={post} />
         </View>
         <Pressable
           disabled={!onOpen}

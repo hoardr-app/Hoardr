@@ -1,12 +1,13 @@
 import React from 'react';
-import { fireEvent } from '@testing-library/react-native';
+import { Alert } from 'react-native';
+import { fireEvent, waitFor } from '@testing-library/react-native';
 import { mockApi } from '@shared/testing/mockApi';
 import { renderWithProviders } from '@shared/testing/render';
 import { useAuthStore } from '@features/auth/store';
 import { post } from '../testing';
 import { PostDetailScreen } from './PostDetailScreen';
 
-const mockNavigation = { navigate: jest.fn(), push: jest.fn(), setOptions: jest.fn() };
+const mockNavigation = { navigate: jest.fn(), push: jest.fn(), setOptions: jest.fn(), goBack: jest.fn() };
 jest.mock('@react-navigation/native', () => ({
   ...jest.requireActual('@react-navigation/native'),
   useNavigation: () => mockNavigation,
@@ -61,4 +62,86 @@ test('a deleted post says so', async () => {
   const { findByText } = await renderScreen();
 
   expect(await findByText('This post was deleted.')).toBeTruthy();
+});
+
+describe('writing', () => {
+  // Confirm whatever the alert offers as destructive (Delete).
+  const confirmAlerts = () =>
+    jest.spyOn(Alert, 'alert').mockImplementation((_title, _message, buttons) => {
+      const destructive = buttons?.find(b => b.style === 'destructive');
+      // "More options" sheet -> pick Delete post, which opens the confirmation.
+      destructive?.onPress?.();
+    });
+
+  afterEach(() => jest.restoreAllMocks());
+
+  test('adding a comment shows it at the end, bumps the count and clears the box', async () => {
+    const calls = mockApi({
+      'GET /posts/{id}': { body: post('p1', { commentCount: 1 }) },
+      'GET /posts/{id}/comments': { body: { data: [comment('c1', 'First!')], nextCursor: null } },
+      'POST /posts/{id}/comments': request =>
+        request.json().then(body => ({
+          status: 201,
+          body: { id: body.id, postId: 'p1', author: { id: 'u_demo', displayName: 'Demo Collector', avatarUrl: null }, text: body.text, createdAt: new Date().toISOString() },
+        })),
+    });
+    const { findByText, getByLabelText, getByRole, findByLabelText } = await renderScreen();
+
+    await findByText('First!');
+    await fireEvent.changeText(getByLabelText('Add a comment'), '  Great find  ');
+    await fireEvent.press(getByRole('button', { name: 'Send' }));
+
+    expect(await findByText('Great find')).toBeTruthy();
+    expect(await findByText('2 comments')).toBeTruthy();
+    expect((await findByLabelText('Add a comment')).props.value).toBe('');
+    const sent = calls.find(c => c.method === 'POST')?.body as { id: string; text: string };
+    expect(sent.text).toBe('Great find');
+    expect(sent.id).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  test('you can delete your own comment, but not someone else’s on their post', async () => {
+    confirmAlerts();
+    const mine = { ...comment('c2', 'Mine'), author: { id: 'u_demo', displayName: 'Demo Collector', avatarUrl: null } };
+    const calls = mockApi({
+      'GET /posts/{id}': { body: post('p1', { commentCount: 2 }) },
+      'GET /posts/{id}/comments': { body: { data: [comment('c1', 'Theirs'), mine], nextCursor: null } },
+      'DELETE /comments/{id}': { status: 204 },
+    });
+    const { findByLabelText, queryByText, findByText } = await renderScreen();
+
+    const theirs = await findByLabelText(/^Jonas P\., .*: Theirs$/);
+    expect(theirs.props.accessibilityActions.map((a: { name: string }) => a.name)).toEqual(['activate']);
+
+    const own = await findByLabelText(/^Demo Collector, .*: Mine$/);
+    await fireEvent(own, 'accessibilityAction', { nativeEvent: { actionName: 'delete' } });
+
+    expect(await findByText('1 comment')).toBeTruthy();
+    expect(queryByText('Mine')).toBeNull();
+    expect(calls.some(c => c.method === 'DELETE' && c.path === '/comments/c2')).toBe(true);
+  });
+
+  test('deleting your own post closes its screen', async () => {
+    confirmAlerts();
+    mockApi({
+      'GET /posts/{id}': { body: post('p1', { author: { id: 'u_demo', displayName: 'Demo Collector', avatarUrl: null } }) },
+      'GET /posts/{id}/comments': { body: { data: [], nextCursor: null } },
+      'DELETE /posts/{id}': { status: 204 },
+    });
+    const { findByRole } = await renderScreen();
+
+    await fireEvent.press(await findByRole('button', { name: 'More options' }));
+
+    await waitFor(() => expect(mockNavigation.goBack).toHaveBeenCalled());
+  });
+
+  test('there is no "More options" on someone else’s post', async () => {
+    mockApi({
+      'GET /posts/{id}': { body: post('p1') },
+      'GET /posts/{id}/comments': { body: { data: [], nextCursor: null } },
+    });
+    const { findByText, queryByRole } = await renderScreen();
+
+    await findByText('Post p1');
+    expect(queryByRole('button', { name: 'More options' })).toBeNull();
+  });
 });
