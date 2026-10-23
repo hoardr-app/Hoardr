@@ -1,11 +1,9 @@
-import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { apiClient } from '@shared/api/client';
 import type { components } from '@shared/api/generated/schema';
-import { uploadToPresignedUrl } from '@shared/api/upload';
+import { usePhotoUpload, type UploadStage } from '@shared/api/upload';
 import { i18n } from '@shared/i18n';
 import { uuidv4 } from '@shared/utils/id';
-import { prepareImageForUpload } from '@shared/utils/image';
 import { commit, withPendingOps } from './sync';
 
 export type Collection = components['schemas']['Collection'];
@@ -281,44 +279,24 @@ export function useDeletePhoto(itemId: string) {
   });
 }
 
-export type UploadStage = 'idle' | 'preparing' | 'uploading' | 'finishing';
+export type { UploadStage };
 
-/**
- * Photo pipeline: resize on-device -> get a pre-signed URL -> PUT the bytes
- * straight to object storage (with progress) -> attach the key to the item.
- */
+/** Photo pipeline (shared/api/upload.ts), then attach the uploaded key to the item. */
 export function useUploadItemPhoto(itemId: string) {
   const queryClient = useQueryClient();
-  const [stage, setStage] = useState<UploadStage>('idle');
-  const [progress, setProgress] = useState(0);
-
-  const mutation = useMutation({
-    // Report a lost connection as an error the user can retry, rather than
-    // pausing silently mid-upload.
-    networkMode: 'always',
-    mutationFn: async (localPath: string) => {
-      setProgress(0);
-      setStage('preparing');
-      const fileUri = await prepareImageForUpload(localPath);
-
+  return usePhotoUpload({
+    requestTicket: async () => {
       const ticket = await apiClient.POST('/items/{itemId}/photos/upload-url', {
         params: { path: { itemId } },
         body: { contentType: 'image/jpeg' },
       });
       if (ticket.error) throw ticket.error;
-
-      setStage('uploading');
-      await uploadToPresignedUrl({
-        uploadUrl: ticket.data.uploadUrl,
-        fileUri,
-        contentType: 'image/jpeg',
-        onProgress: setProgress,
-      });
-
-      setStage('finishing');
+      return ticket.data;
+    },
+    finish: async photoKey => {
       const attached = await apiClient.POST('/items/{itemId}/photos', {
         params: { path: { itemId } },
-        body: { photoKey: ticket.data.photoKey },
+        body: { photoKey },
       });
       if (attached.error) throw attached.error;
       return attached.data;
@@ -327,10 +305,7 @@ export function useUploadItemPhoto(itemId: string) {
       invalidateItem(queryClient, itemId);
       void queryClient.invalidateQueries({ queryKey: keys.collections });
     },
-    onSettled: () => setStage('idle'),
   });
-
-  return { ...mutation, stage, progress };
 }
 
 export function useScanBarcode() {

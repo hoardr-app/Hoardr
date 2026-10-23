@@ -17,3 +17,7 @@ export { ProgressBar } from './ProgressBar';
 export type { ProgressBarProps } from './ProgressBar';
 export { ReorderableList, moveItem } from './ReorderableList';
 export type { ReorderableListProps } from './ReorderableList';
+export { Avatar, initials } from './Avatar';
+export type { AvatarProps, AvatarSize } from './Avatar';
+export { InfiniteList } from './InfiniteList';
+export type { InfiniteListProps, CursorQuery } from './InfiniteList';

@@ -28,6 +28,24 @@ export const commonEn = {
     cancelled: 'Upload cancelled.',
   },
   progress: 'Progress',
+  list: {
+    loadingMore: 'Loading more',
+    loadMoreFailed: 'Couldn’t load more.',
+  },
+  // Relative times: `short` for compact UI ("5m"), the plain keys for screen readers ("5 minutes ago").
+  time: {
+    justNow: 'just now',
+    justNowShort: 'now',
+    minutesAgo_one: '{{count}} minute ago',
+    minutesAgo_other: '{{count}} minutes ago',
+    minutesShort: '{{count}}m',
+    hoursAgo_one: '{{count}} hour ago',
+    hoursAgo_other: '{{count}} hours ago',
+    hoursShort: '{{count}}h',
+    daysAgo_one: '{{count}} day ago',
+    daysAgo_other: '{{count}} days ago',
+    daysShort: '{{count}}d',
+  },
   reorder: {
     rowLabel: '{{label}}, position {{position}} of {{count}}',
     moveUp: 'Move up',
