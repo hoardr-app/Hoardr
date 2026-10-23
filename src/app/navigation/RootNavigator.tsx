@@ -14,6 +14,7 @@ import { TagCategoriesScreen } from '@features/collection/screens/TagCategoriesS
 import { PublicCollectionScreen } from '@features/collection/screens/PublicCollectionScreen';
 import { PublicItemScreen } from '@features/collection/screens/PublicItemScreen';
 import type { ItemPrefill } from '@features/collection/types';
+import { PostDetailScreen } from '@features/feed/screens/PostDetailScreen';
 import type { FollowListKind } from '@features/profile/api';
 import { AvatarCaptureScreen } from '@features/profile/screens/AvatarCaptureScreen';
 import { EditProfileScreen } from '@features/profile/screens/EditProfileScreen';
@@ -49,6 +50,7 @@ export type RootStackParamList = {
   AvatarCapture: undefined;
   FollowList: { userId: string; kind: FollowListKind };
   UserSearch: undefined;
+  PostDetail: { postId: string };
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -64,7 +66,7 @@ function SplashScreen() {
 
 export function RootNavigator() {
   const theme = useTheme();
-  const { t } = useTranslation(['collections', 'profile']);
+  const { t } = useTranslation(['collections', 'profile', 'feed']);
   const status = useAuthStore(s => s.status);
   const hydrate = useAuthStore(s => s.hydrate);
 
@@ -99,6 +101,7 @@ export function RootNavigator() {
             <Stack.Screen name="EditProfile" component={EditProfileScreen} options={{ title: t('profile:titles.editProfile') }} />
             <Stack.Screen name="FollowList" component={FollowListScreen} options={{ title: '' }} />
             <Stack.Screen name="UserSearch" component={UserSearchScreen} options={{ title: t('profile:titles.search') }} />
+            <Stack.Screen name="PostDetail" component={PostDetailScreen} options={{ title: t('feed:detail.title') }} />
           </Stack.Group>
           <Stack.Group screenOptions={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }}>
             <Stack.Screen name="BarcodeScanner" component={BarcodeScannerScreen} />

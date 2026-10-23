@@ -62,6 +62,7 @@ function mockProfileRoutes(extra: Parameters<typeof mockApi>[0] = {}) {
     'GET /users/{id}': { body: mira() },
     'GET /users/{id}/collections': { body: { data: [collection] } },
     'GET /users/{id}/trades': { body: { data: [trade], nextCursor: null } },
+    'GET /users/{id}/posts': { body: { data: [], nextCursor: null } },
     ...extra,
   });
 }
@@ -118,6 +119,7 @@ test('your own profile offers "Edit profile" instead of Follow, and opens your o
     'GET /users/{id}': { body: mira({ id: 'u_demo', displayName: 'Demo Collector', isMe: true }) },
     'GET /users/{id}/collections': { body: { data: [{ ...collection, userId: 'u_demo' }] } },
     'GET /users/{id}/trades': { body: { data: [], nextCursor: null } },
+    'GET /users/{id}/posts': { body: { data: [], nextCursor: null } },
   });
   const { findByRole, getByRole, queryByRole, getByText } = await renderScreen();
 

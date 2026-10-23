@@ -129,7 +129,9 @@ export function useUserCollections(userId: string) {
 }
 
 export function useTradeHistory(userId: string) {
+  const myId = useMyId();
   return useCursorQuery<TradeHistoryEntry>({
+    ...persistFor(userId, myId),
     queryKey: profileKeys.trades(userId),
     fetchPage: async cursor => {
       const { data, error } = await apiClient.GET('/users/{userId}/trades', { params: { path: { userId }, query: { cursor } } });
@@ -140,7 +142,9 @@ export function useTradeHistory(userId: string) {
 }
 
 export function useFollowList(userId: string, kind: FollowListKind) {
+  const myId = useMyId();
   return useCursorQuery<UserListEntry>({
+    ...persistFor(userId, myId),
     queryKey: profileKeys.followList(userId, kind),
     fetchPage: async cursor => {
       const path = kind === 'followers' ? '/users/{userId}/followers' : '/users/{userId}/following';
@@ -154,6 +158,7 @@ export function useFollowList(userId: string, kind: FollowListKind) {
 export function useUserSearch(q: string) {
   const query = q.trim();
   return useCursorQuery<UserListEntry>({
+    ...NOT_PERSISTED,
     queryKey: profileKeys.search(query),
     enabled: query.length > 0,
     fetchPage: async cursor => {

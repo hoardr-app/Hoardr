@@ -9,7 +9,6 @@ export const appEn = {
     profile: 'Profile',
   },
   placeholders: {
-    feed: 'Posts from collectors you follow will show up here (Phase B).',
     discover: 'Suggested trade matches will show up here (Phase C).',
     trades: 'Your trade proposals and history will show up here (Phase C).',
   },

@@ -17,12 +17,17 @@ export function useCursorQuery<T>({
   queryKey,
   fetchPage,
   enabled,
+  ...options
 }: {
   queryKey: QueryKey;
   fetchPage: (cursor: string | undefined) => Promise<Page<T>>;
   enabled?: boolean;
+  /** e.g. NOT_PERSISTED from ./queryClient. */
+  meta?: Record<string, unknown>;
+  gcTime?: number;
 }) {
   const query = useInfiniteQuery<Page<T>, Error, Pages<T>, QueryKey, string | undefined>({
+    ...options,
     queryKey,
     queryFn: ({ pageParam }) => fetchPage(pageParam),
     initialPageParam: undefined,
@@ -41,7 +46,7 @@ export function useCursorQuery<T>({
 type WithId = { id: string };
 
 // A prefix like ['users'] can also match non-paged queries (a profile); leave those alone.
-const isPages = <T>(data: unknown): data is Pages<T> => Array.isArray((data as Pages<T> | undefined)?.pages);
+export const isPages = <T>(data: unknown): data is Pages<T> => Array.isArray((data as Pages<T> | undefined)?.pages);
 
 function mapPages<T>(queryClient: QueryClient, queryKey: QueryKey, fn: (data: T[], pageIndex: number) => T[]) {
   queryClient.setQueriesData<unknown>({ queryKey }, (old: unknown) =>

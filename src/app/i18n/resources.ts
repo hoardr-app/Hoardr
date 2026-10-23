@@ -4,6 +4,7 @@ import { collectionsEn } from '@features/collection/strings/collections.en';
 import { itemsEn } from '@features/collection/strings/items.en';
 import { tagsEn } from '@features/collection/strings/tags.en';
 import { profileEn } from '@features/profile/strings.en';
+import { feedEn } from '@features/feed/strings.en';
 import { appEn } from './app.en';
 
 // Every string table, by language and namespace. The `en` tables are the
@@ -18,6 +19,7 @@ export const resources = {
     items: itemsEn,
     tags: tagsEn,
     profile: profileEn,
+    feed: feedEn,
   },
 } as const;
 

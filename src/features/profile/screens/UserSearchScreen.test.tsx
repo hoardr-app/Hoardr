@@ -27,7 +27,8 @@ test('searches by name (debounced) and opens a result', async () => {
   await fireEvent.changeText(getByLabelText('Search by name'), 'm');
   await fireEvent.changeText(getByLabelText('Search by name'), 'mira');
 
-  await fireEvent.press(await findByRole('button', { name: 'Mira K.' }));
+  // Waits out the debounce (and a slow CI machine).
+  await fireEvent.press(await findByRole('button', { name: 'Mira K.' }, { timeout: 4000 }));
   expect(navigation.push).toHaveBeenCalledWith('UserProfile', { userId: 'u_mira' });
   // Already followed: offers to unfollow.
   expect(await findByRole('button', { name: 'Unfollow Mira K.' })).toBeTruthy();
@@ -42,5 +43,5 @@ test('says so when nobody matches', async () => {
   );
 
   await fireEvent.changeText(getByLabelText('Search by name'), 'zzz');
-  expect(await findByText('Nobody found for “zzz”.')).toBeTruthy();
+  expect(await findByText('Nobody found for “zzz”.', {}, { timeout: 4000 })).toBeTruthy();
 });

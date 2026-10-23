@@ -8,6 +8,8 @@ import { useTheme } from '@shared/theme/ThemeProvider';
 import { apiErrorMessage } from '@shared/api/errors';
 import type { RootStackParamList } from '@app/navigation/RootNavigator';
 import { CollectionRow } from '@features/collection/components/CollectionRow';
+import { useUserPosts } from '@features/feed/api';
+import { PostCard } from '@features/feed/components/PostCard';
 import { useTradeHistory, useUserCollections, useUserProfile, type FollowListKind } from '../api';
 import { TradeHistoryCard } from './TradeHistoryCard';
 
@@ -54,11 +56,12 @@ function Stat({ value, label, onPress, a11y }: { value: number; label: string; o
  */
 export function ProfileView({ userId, action, children, footer }: Props) {
   const theme = useTheme();
-  const { t } = useTranslation('profile');
+  const { t } = useTranslation(['profile', 'feed']);
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const profile = useUserProfile(userId);
   const collections = useUserCollections(userId);
   const trades = useTradeHistory(userId);
+  const posts = useUserPosts(userId);
 
   if (profile.isError && !profile.data) {
     return isNotFound(profile.error) ? (
@@ -71,7 +74,7 @@ export function ProfileView({ userId, action, children, footer }: Props) {
   const data = profile.data;
   const isMe = data?.isMe ?? false;
   const openFollowList = (kind: FollowListKind) => navigation.push('FollowList', { userId, kind });
-  const refresh = () => void Promise.all([profile.refetch(), collections.refetch(), trades.refetch()]);
+  const refresh = () => void Promise.all([profile.refetch(), collections.refetch(), posts.refetch(), trades.refetch()]);
 
   return (
     <ScrollView
@@ -115,6 +118,22 @@ export function ProfileView({ userId, action, children, footer }: Props) {
       )}
 
       {children}
+
+      <View style={{ gap: theme.spacing.md }}>
+        <Text variant="title" accessibilityRole="header">
+          {t('feed:profile.posts')}
+        </Text>
+        {posts.isPending ? (
+          <Skeleton height={96} />
+        ) : posts.items.length ? (
+          posts.items.map(post => <PostCard key={post.id} post={post} onOpen={() => navigation.push('PostDetail', { postId: post.id })} />)
+        ) : (
+          <Text color="secondary">{t('feed:profile.noPosts')}</Text>
+        )}
+        {posts.hasNextPage ? (
+          <Button label={t('feed:profile.showMore')} variant="secondary" loading={posts.isFetchingNextPage} onPress={() => void posts.fetchNextPage()} />
+        ) : null}
+      </View>
 
       <View style={{ gap: theme.spacing.md }}>
         <Text variant="title" accessibilityRole="header">

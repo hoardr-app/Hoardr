@@ -1,6 +1,7 @@
 import { QueryClient, defaultShouldDehydrateQuery, type Query } from '@tanstack/react-query';
 import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { isPages, trimToFirstPage } from './pagination';
 
 // The persisted cache is the app's local copy of the user's data, not a
 // throwaway cache: it's kept indefinitely (no gcTime/maxAge expiry) so
@@ -37,7 +38,12 @@ export function shouldPersistQuery(query: Query) {
 export const persistOptions = {
   persister: queryPersister,
   maxAge: Infinity,
-  dehydrateOptions: { shouldDehydrateQuery: shouldPersistQuery },
+  dehydrateOptions: {
+    shouldDehydrateQuery: shouldPersistQuery,
+    // Paged lists (feed, comments, …) are saved with their first page only:
+    // enough to show something instantly offline / on launch.
+    serializeData: (data: unknown) => (isPages(data) ? trimToFirstPage(data) : data),
+  },
   // Bump when the shape of cached data changes (e.g. after an API contract
   // change), so an old saved copy isn't read as the new shape. Unsynced
   // changes are unaffected — they live in the outbox, not here.

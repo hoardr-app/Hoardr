@@ -20,6 +20,7 @@ export const linking: LinkingOptions<RootStackParamList> = {
       CollectionDetail: 'collections/:collectionId',
       ItemDetail: 'items/:itemId',
       UserProfile: 'users/:userId',
+      PostDetail: 'posts/:postId',
       Auth: {
         screens: {
           Login: 'login',
