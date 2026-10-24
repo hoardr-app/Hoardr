@@ -11,10 +11,25 @@ import { ItemFormScreen } from '@features/collection/screens/ItemFormScreen';
 import { BarcodeScannerScreen } from '@features/collection/screens/BarcodeScannerScreen';
 import { PhotoCaptureScreen } from '@features/collection/screens/PhotoCaptureScreen';
 import { TagCategoriesScreen } from '@features/collection/screens/TagCategoriesScreen';
+import { PublicCollectionScreen } from '@features/collection/screens/PublicCollectionScreen';
+import { PublicItemScreen } from '@features/collection/screens/PublicItemScreen';
 import type { ItemPrefill } from '@features/collection/types';
+import { PostDetailScreen } from '@features/feed/screens/PostDetailScreen';
+import { PostComposerScreen } from '@features/feed/screens/PostComposerScreen';
+import { PostPhotoCaptureScreen } from '@features/feed/screens/PostPhotoCaptureScreen';
+import { LinkItemPickerScreen } from '@features/feed/screens/LinkItemPickerScreen';
+import { NotificationsScreen } from '@features/notifications/screens/NotificationsScreen';
+import { InAppBanner } from '@features/notifications/banner';
+import type { FollowListKind } from '@features/profile/api';
+import { AvatarCaptureScreen } from '@features/profile/screens/AvatarCaptureScreen';
+import { EditProfileScreen } from '@features/profile/screens/EditProfileScreen';
+import { FollowListScreen } from '@features/profile/screens/FollowListScreen';
+import { UserProfileScreen } from '@features/profile/screens/UserProfileScreen';
+import { UserSearchScreen } from '@features/profile/screens/UserSearchScreen';
 import { useTheme } from '@shared/theme/ThemeProvider';
 import { AuthNavigator, type AuthStackParamList } from './AuthNavigator';
 import { MainTabNavigator, type MainTabParamList } from './MainTabNavigator';
+import { flushPendingAppLink, openAppLink } from './appLinks';
 
 // Collection/item screens live here, above the tabs, rather than in a
 // per-tab stack: the tab bar is hidden while drilling into a collection, and
@@ -33,6 +48,20 @@ export type RootStackParamList = {
   ItemForm: { collectionId: string; prefill?: ItemPrefill } | { itemId: string };
   BarcodeScanner: { collectionId: string };
   PhotoCapture: { itemId: string };
+  /** Someone else's public collection / item: read-only. */
+  PublicCollection: { collectionId: string };
+  PublicItem: { itemId: string };
+  UserProfile: { userId: string };
+  EditProfile: undefined;
+  AvatarCapture: undefined;
+  FollowList: { userId: string; kind: FollowListKind };
+  UserSearch: undefined;
+  PostDetail: { postId: string };
+  /** `itemId`: "Share this find" — start the post linked to that item. */
+  PostComposer: { itemId?: string } | undefined;
+  PostPhotoCapture: undefined;
+  LinkItemPicker: undefined;
+  Notifications: undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -48,7 +77,7 @@ function SplashScreen() {
 
 export function RootNavigator() {
   const theme = useTheme();
-  const { t } = useTranslation('collections');
+  const { t } = useTranslation(['collections', 'profile', 'feed', 'notifications']);
   const status = useAuthStore(s => s.status);
   const hydrate = useAuthStore(s => s.hydrate);
 
@@ -56,36 +85,57 @@ export function RootNavigator() {
     void hydrate();
   }, [hydrate]);
 
+  // A notification tapped while starting up (or signed out) opens once the app is showing.
+  useEffect(() => {
+    if (status === 'signedIn') flushPendingAppLink();
+  }, [status]);
+
   if (status === 'hydrating') {
     return <SplashScreen />;
   }
 
   return (
-    <Stack.Navigator screenOptions={{ headerShown: false }}>
-      {status === 'signedIn' ? (
-        <>
-          <Stack.Screen name="Main" component={MainTabNavigator} />
-          <Stack.Group
-            screenOptions={{
-              headerShown: true,
-              headerStyle: { backgroundColor: theme.colors.surface },
-              headerTintColor: theme.colors.textPrimary,
-              contentStyle: { backgroundColor: theme.colors.background },
-            }}>
-            <Stack.Screen name="CollectionDetail" component={CollectionDetailScreen} options={{ title: '' }} />
-            <Stack.Screen name="CollectionForm" component={CollectionFormScreen} options={{ title: t('titles.newCollection') }} />
-            <Stack.Screen name="TagCategories" component={TagCategoriesScreen} options={{ title: t('titles.tags') }} />
-            <Stack.Screen name="ItemDetail" component={ItemDetailScreen} options={{ title: '' }} />
-            <Stack.Screen name="ItemForm" component={ItemFormScreen} options={{ title: t('titles.addItem') }} />
-          </Stack.Group>
-          <Stack.Group screenOptions={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }}>
-            <Stack.Screen name="BarcodeScanner" component={BarcodeScannerScreen} />
-            <Stack.Screen name="PhotoCapture" component={PhotoCaptureScreen} />
-          </Stack.Group>
-        </>
-      ) : (
-        <Stack.Screen name="Auth" component={AuthNavigator} />
-      )}
-    </Stack.Navigator>
+    <View style={{ flex: 1 }}>
+      <Stack.Navigator screenOptions={{ headerShown: false }}>
+        {status === 'signedIn' ? (
+          <>
+            <Stack.Screen name="Main" component={MainTabNavigator} />
+            <Stack.Group
+              screenOptions={{
+                headerShown: true,
+                headerStyle: { backgroundColor: theme.colors.surface },
+                headerTintColor: theme.colors.textPrimary,
+                contentStyle: { backgroundColor: theme.colors.background },
+              }}>
+              <Stack.Screen name="CollectionDetail" component={CollectionDetailScreen} options={{ title: '' }} />
+              <Stack.Screen name="CollectionForm" component={CollectionFormScreen} options={{ title: t('titles.newCollection') }} />
+              <Stack.Screen name="TagCategories" component={TagCategoriesScreen} options={{ title: t('titles.tags') }} />
+              <Stack.Screen name="ItemDetail" component={ItemDetailScreen} options={{ title: '' }} />
+              <Stack.Screen name="ItemForm" component={ItemFormScreen} options={{ title: t('titles.addItem') }} />
+              <Stack.Screen name="PublicCollection" component={PublicCollectionScreen} options={{ title: '' }} />
+              <Stack.Screen name="PublicItem" component={PublicItemScreen} options={{ title: '' }} />
+              <Stack.Screen name="UserProfile" component={UserProfileScreen} options={{ title: '' }} />
+              <Stack.Screen name="EditProfile" component={EditProfileScreen} options={{ title: t('profile:titles.editProfile') }} />
+              <Stack.Screen name="FollowList" component={FollowListScreen} options={{ title: '' }} />
+              <Stack.Screen name="UserSearch" component={UserSearchScreen} options={{ title: t('profile:titles.search') }} />
+              <Stack.Screen name="PostDetail" component={PostDetailScreen} options={{ title: t('feed:detail.title') }} />
+              <Stack.Screen name="PostComposer" component={PostComposerScreen} options={{ title: t('feed:composer.title'), presentation: 'modal' }} />
+              <Stack.Screen name="LinkItemPicker" component={LinkItemPickerScreen} options={{ title: t('feed:linkItem.title') }} />
+              <Stack.Screen name="Notifications" component={NotificationsScreen} options={{ title: t('notifications:title') }} />
+            </Stack.Group>
+            <Stack.Group screenOptions={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }}>
+              <Stack.Screen name="BarcodeScanner" component={BarcodeScannerScreen} />
+              <Stack.Screen name="PhotoCapture" component={PhotoCaptureScreen} />
+              <Stack.Screen name="AvatarCapture" component={AvatarCaptureScreen} />
+              <Stack.Screen name="PostPhotoCapture" component={PostPhotoCaptureScreen} />
+            </Stack.Group>
+          </>
+        ) : (
+          <Stack.Screen name="Auth" component={AuthNavigator} />
+        )}
+      </Stack.Navigator>
+      {/* Pushes that arrive while the app is open (features/notifications/push.ts). */}
+      {status === 'signedIn' ? <InAppBanner onOpen={openAppLink} /> : null}
+    </View>
   );
 }

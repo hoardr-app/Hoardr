@@ -34,9 +34,36 @@ type AuthState = {
    * Otherwise (e.g. session expired) they stay saved for when this user signs back in.
    */
   signOut: (options?: { discardUnsynced?: boolean }) => Promise<void>;
+  /** Keeps the saved session's copy of the user in step with profile edits. */
+  updateUser: (patch: Partial<Omit<AuthUser, 'id'>>) => Promise<void>;
 };
 
 const KEYCHAIN_SERVICE = 'hoardr.session';
+
+type BeforeSignOut = () => Promise<void>;
+const beforeSignOutHooks = new Set<BeforeSignOut>();
+
+/**
+ * Runs `hook` at the start of every sign-out, while the session is still
+ * valid (e.g. to unregister this device from push). Failures are ignored —
+ * signing out must always work. Returns an unsubscribe function.
+ */
+export function onBeforeSignOut(hook: BeforeSignOut): () => void {
+  beforeSignOutHooks.add(hook);
+  return () => beforeSignOutHooks.delete(hook);
+}
+
+/** Signing out mustn't hang on a slow or missing network. */
+const BEFORE_SIGN_OUT_TIMEOUT_MS = 3000;
+
+function runBeforeSignOutHooks() {
+  const all = Promise.all([...beforeSignOutHooks].map(hook => hook().catch(() => undefined)));
+  return Promise.race([all, new Promise<void>(resolve => setTimeout(() => resolve(), BEFORE_SIGN_OUT_TIMEOUT_MS))]);
+}
+
+// A hook's request can itself 401 (expired session), which triggers sign-out
+// again — don't start a second one while the first is running.
+let signingOut = false;
 
 async function persistSession(session: StoredSession) {
   await Keychain.setGenericPassword('session', JSON.stringify(session), { service: KEYCHAIN_SERVICE });
@@ -80,15 +107,34 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   signOut: async ({ discardUnsynced = false } = {}) => {
-    if (discardUnsynced) await discardOutbox();
-    await setOutboxUser(null);
-    await Keychain.resetGenericPassword({ service: KEYCHAIN_SERVICE });
-    setAccessToken(null);
-    set({ status: 'signedOut', user: null, refreshToken: null });
-    // The cache is persisted to disk — don't leave one user's collection
-    // around for whoever signs in next on this device.
-    queryClient.clear();
-    void signOutOfProviders();
+    if (signingOut) return;
+    signingOut = true;
+    try {
+      await runBeforeSignOutHooks();
+      if (discardUnsynced) await discardOutbox();
+      await setOutboxUser(null);
+      await Keychain.resetGenericPassword({ service: KEYCHAIN_SERVICE });
+      setAccessToken(null);
+      set({ status: 'signedOut', user: null, refreshToken: null });
+      // The cache is persisted to disk — don't leave one user's collection
+      // around for whoever signs in next on this device.
+      queryClient.clear();
+      void signOutOfProviders();
+    } finally {
+      signingOut = false;
+    }
+  },
+
+  updateUser: async patch => {
+    const user = get().user;
+    if (!user) return;
+    const next = { ...user, ...patch };
+    set({ user: next });
+    const creds = await Keychain.getGenericPassword({ service: KEYCHAIN_SERVICE });
+    if (creds) {
+      const session: StoredSession = JSON.parse(creds.password);
+      await persistSession({ ...session, user: next });
+    }
   },
 }));
 

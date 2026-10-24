@@ -43,6 +43,44 @@ jest.mock('@react-native-google-signin/google-signin', () => ({
   isSuccessResponse: response => response?.type === 'success',
 }));
 
+// Firebase Cloud Messaging (push). Listeners are jest.fn()s, so a test can grab
+// the callback the app registered (e.g. jest.mocked(onMessage).mock.calls[0][1])
+// and fire a fake push through it.
+jest.mock('@react-native-firebase/messaging', () => ({
+  AuthorizationStatus: { NOT_DETERMINED: -1, DENIED: 0, AUTHORIZED: 1, PROVISIONAL: 2, EPHEMERAL: 3 },
+  getMessaging: jest.fn(() => ({})),
+  getToken: jest.fn(async () => 'test-fcm-token'),
+  deleteToken: jest.fn(async () => undefined),
+  requestPermission: jest.fn(async () => 1),
+  onMessage: jest.fn(() => () => undefined),
+  onNotificationOpenedApp: jest.fn(() => () => undefined),
+  onTokenRefresh: jest.fn(() => () => undefined),
+  getInitialNotification: jest.fn(async () => null),
+  setBackgroundMessageHandler: jest.fn(),
+}));
+
+// Icons draw nothing under Jest (the real package loads every icon plus react-native-svg).
+jest.mock('lucide-react-native', () => new Proxy({ __esModule: true }, { get: (target, name) => (name in target ? target[name] : () => null) }));
+
+// Tests pick a photo by programming launchImageLibrary's result (default: cancelled).
+jest.mock('react-native-image-picker', () => ({
+  launchImageLibrary: jest.fn(async () => ({ didCancel: true })),
+  launchCamera: jest.fn(async () => ({ didCancel: true })),
+}));
+
+// In-memory stand-in for the OS keychain (no native module under Jest).
+jest.mock('react-native-keychain', () => {
+  const saved = new Map();
+  return {
+    setGenericPassword: jest.fn(async (username, password, { service } = {}) => {
+      saved.set(service, { username, password, service });
+      return true;
+    }),
+    getGenericPassword: jest.fn(async ({ service } = {}) => saved.get(service) ?? false),
+    resetGenericPassword: jest.fn(async ({ service } = {}) => saved.delete(service)),
+  };
+});
+
 
 // openapi-fetch captures globalThis.fetch when the API client module loads, so
 // install the mock before anything imports it. Tests program it per-route via

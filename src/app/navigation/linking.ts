@@ -19,6 +19,9 @@ export const linking: LinkingOptions<RootStackParamList> = {
       CollectionForm: 'collections/new',
       CollectionDetail: 'collections/:collectionId',
       ItemDetail: 'items/:itemId',
+      UserProfile: 'users/:userId',
+      PostDetail: 'posts/:postId',
+      Notifications: 'notifications',
       Auth: {
         screens: {
           Login: 'login',

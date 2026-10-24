@@ -24,6 +24,36 @@ Client ids (offline writes): the create endpoints for collections, items, tag ca
 
 Photos: `/mock-s3/*` (outside `/api/v1`) stands in for S3/R2 + CDN. `POST /items/{id}/photos/upload-url` hands out a pre-signed-style URL there; the app PUTs the JPEG straight to it, then attaches the key. Uploaded photos are held in memory and go `pending` → `approved` after ~3s to simulate the async moderation worker.
 
+## Social layer (Phase B)
+
+Seeded on boot, all with password `password123`: `mira@hoardr.app` (Mira K., LEGO), `jonas@hoardr.app` (Jonas P., Pokémon), `ana@hoardr.app` (Ana R., retro games, ~25 posts so the "everyone" feed spans more than one page), `sam@hoardr.app` (Sam T., no posts, nobody follows them — for trying search and a first follow). The demo user follows Mira and Jonas, is followed by Jonas and Ana, has a post about the X-Wing with a reaction and comments, a few unread notifications, and two completed trades in their history.
+
+- **Visibility**: other users' **public** collections, their items and tag categories can be read through the same `GET /collections/{id}…` / `GET /items/{id}` routes (others only see approved photos); all writes stay owner-only. Private collections are 404 to everyone else.
+- **Pagination**: list endpoints return `{ data, nextCursor }`; pass `?cursor=<nextCursor>&limit=` (1–50, default 20). The mock's cursor is just an encoded offset — the real backend should use keyset cursors so pages don't shift when new posts arrive.
+- **Avatars and post photos** use the same pre-signed upload flow as item photos (`POST /me/avatar/upload-url`, `POST /posts/photos/upload-url`) and the same simulated moderation.
+- **Notifications** are created for reactions (one per user per post; changing the reaction updates it), comments and new followers — never for your own actions. Undoing the action (unreact, unfollow, deleting the comment) withdraws the notification.
+
+### Push notifications (Firebase Cloud Messaging)
+Firebase is used **only** to deliver pushes — never as a database. Without configuration, pushes are just logged (`[push] not configured — …`). To send real ones to registered devices (`POST /devices`), point `FIREBASE_SERVICE_ACCOUNT` at the service-account key from Firebase console → Project settings → Service accounts. Keep that file **outside the repo**:
+
+```bash
+# Git Bash
+FIREBASE_SERVICE_ACCOUNT=/c/Users/<you>/secrets/hoardr-firebase-admin.json npm run dev
+# PowerShell
+$env:FIREBASE_SERVICE_ACCOUNT='C:\Users\<you>\secrets\hoardr-firebase-admin.json'; npm run dev
+```
+
+The push carries `data.link` (e.g. `hoardr://posts/{id}`) for tap-to-open, and `data.notificationId`.
+
+### Triggering notifications with one device (dev only, not part of the contract)
+`POST /dev/simulate` makes a seeded user interact with you:
+
+```bash
+curl -X POST localhost:4000/dev/simulate -H "Content-Type: application/json" -d '{"action":"comment"}'
+```
+
+Body: `action` (`react` | `comment` | `follow`, required); optional `target` (email, default `demo@hoardr.app`), `actor` (email, default a random other user), `postId` (default the target's latest post), `reaction`, `text`. Repeating it always produces a fresh notification.
+
 From the React Native app:
 - iOS Simulator: `http://localhost:4000`
 - Android Emulator: `http://10.0.2.2:4000` (the emulator's alias for the host machine's localhost)

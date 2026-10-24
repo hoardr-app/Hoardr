@@ -19,12 +19,13 @@ const {
   DEFAULT_COLLECTION_SETTINGS,
   seedItem,
 } = require('./data/store');
-const { issueTokens, publicUser, requireAuth } = require('./auth');
+const { issueTokens, requireAuth } = require('./auth');
+const { notFound, badRequest, publicBaseUrl, simulateModeration, resolveClientId } = require('./http');
+const { registerSocialRoutes, devRouter, serializeMe } = require('./social');
 
 const PORT = process.env.PORT || 4000;
 const CONDITION_GRADES = ['sealed', 'mint', 'near_mint', 'good', 'played', 'loose', 'signed'];
 const UPLOAD_URL_TTL_MS = 15 * 60 * 1000;
-const MODERATION_DELAY_MS = 3000;
 const MAX_COLLECTION_NAME = 80;
 const MAX_TAG_CATEGORY_NAME = 40;
 const MAX_TAG_VALUE_LABEL = 60;
@@ -35,20 +36,6 @@ app.use(morgan('dev'));
 
 const router = express.Router();
 router.use(express.json());
-
-function notFound(res, what) {
-  return res.status(404).json({ error: { code: 'not_found', message: `${what} not found` } });
-}
-
-function badRequest(res, message, details) {
-  return res.status(400).json({ error: { code: 'invalid_request', message, details: details ?? null } });
-}
-
-// Absolute base URL as the *client* sees this server (e.g. 10.0.2.2:4000 from
-// the Android emulator), so photo/upload URLs we hand out are reachable.
-function publicBaseUrl(req) {
-  return `${req.protocol}://${req.get('host')}`;
-}
 
 function itemsIn(collectionId) {
   return [...items.values()]
@@ -110,26 +97,6 @@ function validCollectionName(req, res, { exceptId } = {}) {
   return name;
 }
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-// Client-generated ids (offline creates). Returns { id } for a fresh id (or
-// undefined when the client sent none), { replay: existing } when this create
-// already happened — the app retries after lost responses, so this must be a
-// no-op that returns the original — or null after sending a 400/409.
-function resolveClientId(req, res, find, isOwn) {
-  const id = req.body?.id;
-  if (id === undefined || id === null) return { id: undefined };
-  if (typeof id !== 'string' || !UUID_RE.test(id)) {
-    badRequest(res, 'id must be a UUID', { id: 'invalid' });
-    return null;
-  }
-  const existing = find(id);
-  if (!existing) return { id };
-  if (isOwn(existing)) return { replay: existing };
-  res.status(409).json({ error: { code: 'id_conflict', message: 'This id is already in use' } });
-  return null;
-}
-
 function findTagValue(id) {
   for (const category of tagCategories.values()) {
     const value = category.values.find(v => v.id === id);
@@ -189,10 +156,12 @@ function invalidTags(tags, collectionId) {
   return null;
 }
 
+// Other users only see approved photos (ARCHITECTURE.md §6.4).
 function serializeItem(item, req) {
+  const isOwner = collections.get(item.collectionId)?.userId === req.userId;
   return {
     ...item,
-    photos: item.photos.map(p => ({
+    photos: item.photos.filter(p => isOwner || p.moderationStatus === 'approved').map(p => ({
       id: p.id,
       url: `${publicBaseUrl(req)}/mock-s3/${p.key}`,
       moderationStatus: p.moderationStatus,
@@ -216,6 +185,29 @@ function ownedItem(req, res) {
   const item = items.get(req.params.itemId);
   const collection = item && collections.get(item.collectionId);
   if (!item || !collection || collection.userId !== req.userId) {
+    notFound(res, 'Item');
+    return null;
+  }
+  return item;
+}
+
+// Read-only routes also serve other users' PUBLIC collections (profiles,
+// items linked from posts). Writes always go through owned*() above.
+const canSee = (req, collection) => collection.userId === req.userId || collection.visibility === 'public';
+
+function visibleCollection(req, res) {
+  const collection = collections.get(req.params.collectionId);
+  if (!collection || !canSee(req, collection)) {
+    notFound(res, 'Collection');
+    return null;
+  }
+  return collection;
+}
+
+function visibleItem(req, res) {
+  const item = items.get(req.params.itemId);
+  const collection = item && collections.get(item.collectionId);
+  if (!item || !collection || !canSee(req, collection)) {
     notFound(res, 'Item');
     return null;
   }
@@ -264,7 +256,7 @@ router.post('/auth/signup', (req, res) => {
   }
   const user = seedUser(email, password, displayName);
   const tokens = issueTokens(user);
-  res.status(201).json({ ...tokens, user: publicUser(user) });
+  res.status(201).json({ ...tokens, user: serializeMe(user, req) });
 });
 
 router.post('/auth/login', (req, res) => {
@@ -274,7 +266,7 @@ router.post('/auth/login', (req, res) => {
     return res.status(401).json({ error: { code: 'invalid_credentials', message: 'Email or password is incorrect' } });
   }
   const tokens = issueTokens(user);
-  res.json({ ...tokens, user: publicUser(user) });
+  res.json({ ...tokens, user: serializeMe(user, req) });
 });
 
 router.post('/auth/refresh', (req, res) => {
@@ -286,7 +278,7 @@ router.post('/auth/refresh', (req, res) => {
   }
   sessions.delete(refreshToken); // rotate: each refresh token is single-use
   const tokens = issueTokens(user);
-  res.json({ ...tokens, user: publicUser(user) });
+  res.json({ ...tokens, user: serializeMe(user, req) });
 });
 
 // The real backend verifies the provider's signature against its JWKS. The
@@ -319,8 +311,7 @@ router.post('/auth/oauth/:provider', (req, res) => {
     user = seedUser(email, null, name, { oauthProvider: provider, oauthSubject: subject });
   }
   const tokens = issueTokens(user);
-  const { oauthProvider, oauthSubject, ...rest } = publicUser(user);
-  res.json({ ...tokens, user: rest });
+  res.json({ ...tokens, user: serializeMe(user, req) });
 });
 
 // ---- collections & items ----
@@ -345,7 +336,7 @@ router.post('/collections', requireAuth, (req, res) => {
 });
 
 router.get('/collections/:collectionId', requireAuth, (req, res) => {
-  const collection = ownedCollection(req, res);
+  const collection = visibleCollection(req, res);
   if (!collection) return;
   res.json(serializeCollection(collection, req));
 });
@@ -383,7 +374,7 @@ router.delete('/collections/:collectionId', requireAuth, (req, res) => {
 });
 
 router.get('/collections/:collectionId/items', requireAuth, (req, res) => {
-  const collection = ownedCollection(req, res);
+  const collection = visibleCollection(req, res);
   if (!collection) return;
   res.json({ data: itemsIn(collection.id).map(i => serializeItem(i, req)) });
 });
@@ -391,7 +382,7 @@ router.get('/collections/:collectionId/items', requireAuth, (req, res) => {
 // ---- tags ----
 
 router.get('/collections/:collectionId/tag-categories', requireAuth, (req, res) => {
-  const collection = ownedCollection(req, res);
+  const collection = visibleCollection(req, res);
   if (!collection) return;
   res.json({ data: categoriesOf(collection.id).map(serializeCategory) });
 });
@@ -508,7 +499,7 @@ router.delete('/tag-categories/:categoryId/values/:valueId', requireAuth, (req, 
 });
 
 router.get('/collections/:collectionId/stats', requireAuth, (req, res) => {
-  const collection = ownedCollection(req, res);
+  const collection = visibleCollection(req, res);
   if (!collection) return;
   const list = itemsIn(collection.id);
   res.json({
@@ -546,7 +537,7 @@ router.post('/collections/:collectionId/items', requireAuth, (req, res) => {
 });
 
 router.get('/items/:itemId', requireAuth, (req, res) => {
-  const item = ownedItem(req, res);
+  const item = visibleItem(req, res);
   if (!item) return;
   res.json(serializeItem(item, req));
 });
@@ -607,7 +598,7 @@ router.post('/items/:itemId/photos/upload-url', requireAuth, (req, res) => {
   const photoKey = `items/${item.id}/${nanoid(12)}.jpg`;
   const signature = nanoid(24);
   const expiresAt = new Date(Date.now() + UPLOAD_URL_TTL_MS);
-  uploadTickets.set(photoKey, { itemId: item.id, signature, expiresAt });
+  uploadTickets.set(photoKey, { kind: 'item', itemId: item.id, signature, expiresAt });
   res.status(201).json({
     uploadUrl: `${publicBaseUrl(req)}/mock-s3/${photoKey}?signature=${signature}`,
     photoKey,
@@ -620,16 +611,13 @@ router.post('/items/:itemId/photos', requireAuth, (req, res) => {
   if (!item) return;
   const { photoKey } = req.body || {};
   const ticket = photoKey && uploadTickets.get(photoKey);
-  if (!ticket || ticket.itemId !== item.id || !blobs.has(photoKey)) {
+  if (!ticket || ticket.kind !== 'item' || ticket.itemId !== item.id || !blobs.has(photoKey)) {
     return badRequest(res, 'Nothing has been uploaded under this photoKey');
   }
   uploadTickets.delete(photoKey);
   const photo = { id: `photo_${nanoid(8)}`, key: photoKey, moderationStatus: 'pending' };
   item.photos.push(photo);
-  // Simulate the async moderation worker (ARCHITECTURE.md §6.4).
-  setTimeout(() => {
-    photo.moderationStatus = 'approved';
-  }, MODERATION_DELAY_MS);
+  simulateModeration(photo);
   res.status(201).json(serializeItem({ ...item, photos: [photo] }, req).photos[0]);
 });
 
@@ -657,7 +645,13 @@ router.post('/catalog/scan', requireAuth, (req, res) => {
   res.json(match);
 });
 
+registerSocialRoutes(router, { serializeCollection });
+require('./data/socialSeed');
+
 app.use('/api/v1', router);
+
+// Dev-only helpers (outside the contract) — see devRouter() in social.js.
+app.use('/dev', devRouter());
 
 // ---- object storage stand-in (NOT part of the API contract) ----
 // Plays the role of S3/R2 + CDN. Real uploads go to the bucket's pre-signed
@@ -687,5 +681,7 @@ app.get('/health', (_req, res) => res.json({ ok: true }));
 app.listen(PORT, () => {
   console.log(`Hoardr mock server listening on http://localhost:${PORT}`);
   console.log('Demo login -> email: demo@hoardr.app  password: password123');
+  console.log('Other seeded users (same password): mira@hoardr.app, jonas@hoardr.app, ana@hoardr.app, sam@hoardr.app');
+  console.log('Trigger a notification for the demo user: POST /dev/simulate with {"action": "react" | "comment" | "follow"} (see README)');
   console.log(`Scannable demo barcodes: ${[...catalogByBarcode.keys()].join(', ')}`);
 });

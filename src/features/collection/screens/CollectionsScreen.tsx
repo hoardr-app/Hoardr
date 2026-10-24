@@ -1,5 +1,5 @@
 import React from 'react';
-import { FlatList, Pressable, RefreshControl, View } from 'react-native';
+import { FlatList, RefreshControl, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,44 +7,10 @@ import { useTranslation } from 'react-i18next';
 import { Button, Card, EmptyState, ErrorState, Skeleton, Text } from '@shared/components';
 import { useTheme } from '@shared/theme/ThemeProvider';
 import { apiErrorMessage } from '@shared/api/errors';
-import { formatCurrency } from '@shared/utils/format';
 import { SyncStatusBanner } from '@shared/offline/SyncStatusBanner';
 import type { RootStackParamList } from '@app/navigation/RootNavigator';
-import { useCollections, type Collection } from '../api';
-import { Thumbnail } from '../components/Thumbnail';
-import { CollectionBadges, collectionBadges } from '../components/CollectionBadges';
-
-function CollectionRow({ collection, onPress }: { collection: Collection; onPress: () => void }) {
-  const theme = useTheme();
-  const { t } = useTranslation(['collections', 'common']);
-  const summary = [
-    t('list.itemCount', { count: collection.itemCount }),
-    collection.totalEstimatedValue > 0 ? formatCurrency(collection.totalEstimatedValue) : null,
-  ]
-    .filter(Boolean)
-    .join(' · ');
-  const spokenSummary = [summary, ...collectionBadges(collection).map(b => b.label)].join(', ');
-
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={t('list.rowLabel', { name: collection.name, summary: spokenSummary })} onPress={onPress}>
-      {({ pressed }) => (
-        <Card style={{ flexDirection: 'row', gap: theme.spacing.md, alignItems: 'center', opacity: pressed ? 0.85 : 1 }}>
-          <Thumbnail uri={collection.coverPhotoUrl} label={collection.name} size={72} />
-          <View style={{ flex: 1, gap: theme.spacing.xs }}>
-            <Text variant="title" numberOfLines={2}>
-              {collection.name}
-            </Text>
-            <Text color="secondary">{summary}</Text>
-            <CollectionBadges collection={collection} />
-          </View>
-          <Text variant="title" color="secondary" accessibilityElementsHidden importantForAccessibility="no">
-            ›
-          </Text>
-        </Card>
-      )}
-    </Pressable>
-  );
-}
+import { useCollections } from '../api';
+import { CollectionRow } from '../components/CollectionRow';
 
 function LoadingSkeleton() {
   const theme = useTheme();

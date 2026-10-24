@@ -13,8 +13,21 @@ const tagCategories = new Map();
 
 // Stand-in for object storage (S3/R2): photoKey -> { buffer, contentType }.
 const blobs = new Map();
-// Outstanding pre-signed upload URLs: photoKey -> { itemId, signature, expiresAt }.
+// Outstanding pre-signed upload URLs: photoKey -> { kind: 'item' | 'avatar' | 'post',
+// itemId (item) or userId (avatar/post), signature, expiresAt }.
 const uploadTickets = new Map();
+
+// ---- social (Phase B) ----
+const follows = []; // { followerId, followeeId, createdAt }
+// postId -> { id, authorId, text, photo: { key, moderationStatus } | null, itemId, createdAt }
+const posts = new Map();
+const comments = new Map(); // commentId -> { id, postId, authorId, text, createdAt }
+const reactions = new Map(); // `${postId}|${userId}` -> { postId, userId, type, createdAt }
+// notificationId -> { id, userId, type, actorId, postId, commentId, reaction, preview, link, readAt, createdAt }
+const notifications = new Map();
+const devices = new Map(); // FCM token -> { userId, platform, createdAt }
+// Completed trades until Phase C models them: { id, userIds: [a, b], gave: { [userId]: [{ title }] }, completedAt }
+const tradeHistory = [];
 
 const catalogByBarcode = new Map([
   [
@@ -70,7 +83,8 @@ function seedUser(email, password, displayName, extra = {}) {
     email,
     password, // plaintext: mock only, never do this for real
     displayName,
-    avatarUrl: null,
+    bio: null,
+    avatar: null, // { key, moderationStatus } — serialized as avatarUrl
     trustScore: null,
     createdAt: new Date().toISOString(),
     ...extra,
@@ -176,6 +190,13 @@ module.exports = {
   tagCategories,
   blobs,
   uploadTickets,
+  follows,
+  posts,
+  comments,
+  reactions,
+  notifications,
+  devices,
+  tradeHistory,
   catalogByBarcode,
   seedUser,
   seedCollection,

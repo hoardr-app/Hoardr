@@ -1,6 +1,7 @@
 import React from 'react';
 import { fireEvent, render } from '@testing-library/react-native';
 import { ThemeProvider } from '@shared/theme/ThemeProvider';
+import { Avatar, initials } from './Avatar';
 import { Chip } from './Chip';
 import { ProgressBar } from './ProgressBar';
 import { EmptyState, ErrorState } from './StateViews';
@@ -40,4 +41,29 @@ test('EmptyState only shows an action when given both a label and a handler', as
   const { queryByRole } = await renderWithTheme(<EmptyState title="Nothing here" actionLabel="Add" />);
 
   expect(queryByRole('button')).toBeNull();
+});
+
+test.each([
+  ['Mira K.', 'MK'],
+  ['jonas', 'J'],
+  ['  Ana   Rosa  Ruiz ', 'AR'],
+  ['', '?'],
+])('initials(%j) is %j', (name, expected) => {
+  expect(initials(name)).toBe(expected);
+});
+
+test('Avatar shows the photo when there is one, otherwise initials (hidden from screen readers either way)', async () => {
+  const hidden = { includeHiddenElements: true };
+  const { getByTestId, queryByText, queryByTestId, rerender } = await renderWithTheme(<Avatar uri="https://cdn/a.jpg" name="Mira K." />);
+  expect(getByTestId('avatar-image', hidden).props.source).toEqual({ uri: 'https://cdn/a.jpg' });
+  expect(queryByTestId('avatar-image')).toBeNull(); // not exposed to accessibility
+  expect(queryByText('MK', hidden)).toBeNull();
+
+  await rerender(
+    <ThemeProvider>
+      <Avatar uri={null} name="Mira K." />
+    </ThemeProvider>,
+  );
+  expect(queryByText('MK', hidden)).toBeTruthy();
+  expect(queryByTestId('avatar-image', hidden)).toBeNull();
 });

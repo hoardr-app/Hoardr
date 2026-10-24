@@ -1,4 +1,4 @@
-package com.hoardrapp
+package com.hoardr.app
 
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate

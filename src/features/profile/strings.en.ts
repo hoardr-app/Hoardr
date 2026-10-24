@@ -1,3 +1,5 @@
+// Profiles: your own (Profile tab, edit), other users', follow lists, search.
+
 export const profileEn = {
   logOut: 'Log out',
   unsynced: {
@@ -6,5 +8,78 @@ export const profileEn = {
     body_other: '{{count}} changes haven’t reached the server yet. If you log out now, they will be lost. Connect to the internet to sync first.',
     stay: 'Stay logged in',
     logOutAnyway: 'Log out anyway',
+  },
+  titles: {
+    editProfile: 'Edit profile',
+    followers: 'Followers',
+    following: 'Following',
+    search: 'Find collectors',
+  },
+  header: {
+    loading: 'Loading profile',
+    notFound: 'This collector no longer exists.',
+    posts_one: '{{count}} post',
+    posts_other: '{{count}} posts',
+    followers_one: '{{count}} follower',
+    followers_other: '{{count}} followers',
+    following: '{{count}} following',
+    // Stat labels under the big number.
+    postsLabel: 'Posts',
+    followersLabel: 'Followers',
+    followingLabel: 'Following',
+    statA11y: '{{value}}. Show list',
+    editProfile: 'Edit profile',
+    findCollectors: 'Find collectors',
+  },
+  follow: {
+    follow: 'Follow',
+    following: 'Following',
+    followA11y: 'Follow {{name}}',
+    unfollowA11y: 'Unfollow {{name}}',
+    offline: 'You’re offline — following needs an internet connection.',
+    failed: 'Couldn’t update — please try again.',
+  },
+  sections: {
+    collections: 'Collections',
+    noCollections: 'No public collections yet.',
+    noCollectionsMine: 'Your public collections show up here. Private ones stay hidden.',
+    trades: 'Trade history',
+    noTrades: 'No completed trades yet.',
+    showMoreTrades: 'Show more trades',
+  },
+  trade: {
+    with: 'Traded with {{name}}',
+    gave: 'Gave',
+    received: 'Received',
+    a11y: 'Traded with {{name}} on {{date}}. Gave {{gave}}. Received {{received}}.',
+  },
+  edit: {
+    photo: 'Profile photo',
+    takePhoto: 'Change photo',
+    removePhoto: 'Remove photo',
+    removeTitle: 'Remove your profile photo?',
+    pendingReview: 'Your new photo is visible to others once it’s been reviewed.',
+    displayName: 'Name',
+    bio: 'About you (optional)',
+    bioPlaceholder: 'What do you collect? What are you looking for?',
+    save: 'Save',
+    saved: 'Profile saved',
+    offline: 'You’re offline — profile changes need an internet connection.',
+    cameraReason: 'Hoardr uses the camera to take your profile photo.',
+  },
+  validation: {
+    displayNameRequired: 'Enter a name',
+    displayNameTooLong: 'Keep it under 50 characters',
+    bioTooLong: 'Keep it under 300 characters',
+  },
+  followList: {
+    emptyFollowers: 'No followers yet.',
+    emptyFollowing: 'Not following anyone yet.',
+  },
+  search: {
+    label: 'Search by name',
+    placeholder: 'e.g. Mira',
+    prompt: 'Search for collectors by name.',
+    noResults: 'Nobody found for “{{q}}”.',
   },
 } as const;

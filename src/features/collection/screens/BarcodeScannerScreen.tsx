@@ -11,7 +11,7 @@ import { apiErrorMessage } from '@shared/api/errors';
 import { onlineManager } from '@tanstack/react-query';
 import type { RootStackParamList } from '@app/navigation/RootNavigator';
 import { useScanBarcode } from '../api';
-import { CameraPermissionGate, useIsCameraActive } from '../components/CameraPermissionGate';
+import { CameraPermissionGate, useIsCameraActive } from '@shared/camera/CameraPermissionGate';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'BarcodeScanner'>;
 
