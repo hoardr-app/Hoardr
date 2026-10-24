@@ -21,7 +21,7 @@ const isNotFound = (error: unknown) => (error as { error?: { code?: string } } |
 /** An item in someone else's public collection: view only. The API only returns approved photos. */
 export function PublicItemScreen({ navigation, route }: Props) {
   const theme = useTheme();
-  const { t } = useTranslation(['items', 'common', 'trades']);
+  const { t } = useTranslation(['items', 'common', 'trades', 'safety']);
   const { itemId } = route.params;
   const item = usePublicItem(itemId);
   const collectionId = item.data?.collectionId;
@@ -117,6 +117,13 @@ export function PublicItemScreen({ navigation, route }: Props) {
             <Text>{formatDate(data.createdAt)}</Text>
           </View>
         </Card>
+        <Button
+          label={t('safety:menu.reportItem')}
+          variant="secondary"
+          onPress={() =>
+            navigation.navigate('Report', { targetType: 'item', targetId: data.id, subject: t('safety:subject.item', { title: data.title }) })
+          }
+        />
       </View>
     </ScrollView>
   );

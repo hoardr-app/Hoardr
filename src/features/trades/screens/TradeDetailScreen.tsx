@@ -135,7 +135,7 @@ function OfferActions({ trade, onCounter }: { trade: Trade; onCounter: () => voi
  */
 export function TradeDetailScreen({ navigation, route }: Props) {
   const theme = useTheme();
-  const { t } = useTranslation('trades');
+  const { t } = useTranslation(['trades', 'safety']);
   const { tradeId } = route.params;
   const trade = useTrade(tradeId);
 
@@ -209,6 +209,18 @@ export function TradeDetailScreen({ navigation, route }: Props) {
             />
           ) : null}
           <VersionHistory versions={data.versions} partnerName={data.partner.displayName} open={open} />
+          <Button
+            label={t('safety:menu.reportTrade')}
+            variant="secondary"
+            onPress={() =>
+              navigation.navigate('Report', {
+                targetType: 'trade',
+                targetId: data.id,
+                subject: t('safety:subject.trade', { name: data.partner.displayName }),
+                user: { id: data.partner.id, name: data.partner.displayName },
+              })
+            }
+          />
         </>
       )}
     </ScrollView>

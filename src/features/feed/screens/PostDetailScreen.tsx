@@ -23,17 +23,34 @@ type CommentRowProps = {
   onOpenAuthor: () => void;
   /** Set when the user may delete it (their comment, or any on their post). */
   onDelete?: () => void;
+  /** Set for other people's comments. */
+  onReport?: () => void;
 };
 
-function CommentRow({ comment, onOpenAuthor, onDelete }: CommentRowProps) {
+function CommentRow({ comment, onOpenAuthor, onDelete, onReport }: CommentRowProps) {
   const theme = useTheme();
-  const { t } = useTranslation('feed');
+  const { t } = useTranslation(['feed', 'safety', 'common']);
   const name = comment.author.displayName;
-  const actions = [{ name: 'activate', label: t('post.openAuthor', { name }) }, ...(onDelete ? [{ name: 'delete', label: t('comment.delete') }] : [])];
+  const actions = [
+    { name: 'activate', label: t('post.openAuthor', { name }) },
+    ...(onDelete ? [{ name: 'delete', label: t('comment.delete') }] : []),
+    ...(onReport ? [{ name: 'report', label: t('safety:menu.reportComment') }] : []),
+  ];
+  // Long-press: straight to the one thing you can do, or a choice when both apply
+  // (someone else's comment on your post: delete it, or report it).
+  const onLongPress =
+    onDelete && onReport
+      ? () =>
+          Alert.alert(t('safety:menu.more'), undefined, [
+            { text: t('comment.delete'), style: 'destructive', onPress: onDelete },
+            { text: t('safety:menu.reportComment'), onPress: onReport },
+            { text: t('common:actions.cancel'), style: 'cancel' },
+          ])
+      : (onDelete ?? onReport);
   return (
     <Pressable
-      onLongPress={onDelete}
-      disabled={!onDelete}
+      onLongPress={onLongPress}
+      disabled={!onLongPress}
       style={{ flexDirection: 'row', gap: theme.spacing.sm, paddingVertical: theme.spacing.sm }}
       accessible
       accessibilityLabel={t('detail.commentA11y', { name, time: formatRelativeTime(comment.createdAt, { long: true }), text: comment.text })}
@@ -42,6 +59,7 @@ function CommentRow({ comment, onOpenAuthor, onDelete }: CommentRowProps) {
       onAccessibilityAction={e => {
         if (e.nativeEvent.actionName === 'activate') onOpenAuthor();
         if (e.nativeEvent.actionName === 'delete') onDelete?.();
+        if (e.nativeEvent.actionName === 'report') onReport?.();
       }}>
       <Pressable onPress={onOpenAuthor}>
         <Avatar uri={comment.author.avatarUrl} name={name} size="sm" />
@@ -123,7 +141,7 @@ function CommentComposer({ postId }: { postId: string }) {
 /** A post with its comments (oldest first) and a box to add one. */
 export function PostDetailScreen({ navigation, route }: Props) {
   const theme = useTheme();
-  const { t } = useTranslation(['feed', 'common']);
+  const { t } = useTranslation(['feed', 'common', 'safety']);
   const { postId } = route.params;
   const myId = useAuthStore(s => s.user?.id);
   const online = useIsOnline();
@@ -180,6 +198,17 @@ export function PostDetailScreen({ navigation, route }: Props) {
             comment={item}
             onOpenAuthor={() => navigation.push('UserProfile', { userId: item.author.id })}
             onDelete={canDelete(item) ? () => confirmDelete(item) : undefined}
+            onReport={
+              item.author.id === myId
+                ? undefined
+                : () =>
+                    navigation.navigate('Report', {
+                      targetType: 'comment',
+                      targetId: item.id,
+                      subject: t('safety:subject.comment', { name: item.author.displayName }),
+                      user: { id: item.author.id, name: item.author.displayName },
+                    })
+            }
           />
         )}
         empty={{ title: t('detail.noComments') }}

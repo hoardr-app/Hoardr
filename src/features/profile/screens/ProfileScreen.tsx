@@ -17,7 +17,7 @@ import { ProfileView } from '../components/ProfileView';
 export function ProfileScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const { t } = useTranslation('profile');
+  const { t } = useTranslation(['profile', 'safety']);
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const userId = useAuthStore(s => s.user?.id);
   const signOut = useAuthStore(s => s.signOut);
@@ -52,7 +52,12 @@ export function ProfileScreen() {
             </View>
           </View>
         }
-        footer={<Button label={t('logOut')} variant="secondary" onPress={logOut} />}>
+        footer={
+          <View style={{ gap: theme.spacing.md }}>
+            <Button label={t('safety:block.listEntry')} variant="secondary" onPress={() => navigation.navigate('BlockedUsers')} />
+            <Button label={t('logOut')} variant="secondary" onPress={logOut} />
+          </View>
+        }>
         <SyncStatusBanner />
       </ProfileView>
     </View>

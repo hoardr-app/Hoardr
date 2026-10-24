@@ -100,7 +100,7 @@ describe('writing', () => {
     expect(sent.id).toMatch(/^[0-9a-f-]{36}$/);
   });
 
-  test('you can delete your own comment, but not someone else’s on their post', async () => {
+  test('you can delete your own comment; someone else’s on their post can only be reported', async () => {
     confirmAlerts();
     const mine = { ...comment('c2', 'Mine'), author: { id: 'u_demo', displayName: 'Demo Collector', avatarUrl: null } };
     const calls = mockApi({
@@ -111,7 +111,14 @@ describe('writing', () => {
     const { findByLabelText, queryByText, findByText } = await renderScreen();
 
     const theirs = await findByLabelText(/^Jonas P\., .*: Theirs$/);
-    expect(theirs.props.accessibilityActions.map((a: { name: string }) => a.name)).toEqual(['activate']);
+    expect(theirs.props.accessibilityActions.map((a: { name: string }) => a.name)).toEqual(['activate', 'report']);
+    await fireEvent(theirs, 'accessibilityAction', { nativeEvent: { actionName: 'report' } });
+    expect(mockNavigation.navigate).toHaveBeenCalledWith('Report', {
+      targetType: 'comment',
+      targetId: 'c1',
+      subject: 'A comment by Jonas P.',
+      user: { id: 'u_jonas', name: 'Jonas P.' },
+    });
 
     const own = await findByLabelText(/^Demo Collector, .*: Mine$/);
     await fireEvent(own, 'accessibilityAction', { nativeEvent: { actionName: 'delete' } });
@@ -135,15 +142,25 @@ describe('writing', () => {
     await waitFor(() => expect(mockNavigation.goBack).toHaveBeenCalled());
   });
 
-  test('there is no "More options" on someone else’s post', async () => {
+  test('someone else’s post can be reported, not deleted', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation((_title, _message, buttons) => {
+      buttons?.find(b => b.text === 'Report post')?.onPress?.();
+    });
     mockApi({
       'GET /posts/{id}': { body: post('p1') },
       'GET /posts/{id}/comments': { body: { data: [], nextCursor: null } },
     });
-    const { findByText, queryByRole } = await renderScreen();
+    const { findByRole } = await renderScreen();
 
-    await findByText('Post p1');
-    expect(queryByRole('button', { name: 'More options' })).toBeNull();
+    await fireEvent.press(await findByRole('button', { name: 'More options' }));
+    const options = alert.mock.calls[0][2]!.map(b => b.text);
+    expect(options).toEqual(['Report post', 'Cancel']);
+    expect(mockNavigation.navigate).toHaveBeenCalledWith('Report', {
+      targetType: 'post',
+      targetId: 'p1',
+      subject: 'A post by Mira K.',
+      user: { id: 'u_mira', name: 'Mira K.' },
+    });
   });
 });
 

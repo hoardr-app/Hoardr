@@ -1,5 +1,6 @@
 import React from 'react';
-import { fireEvent, waitFor } from '@testing-library/react-native';
+import { Alert } from 'react-native';
+import { act, fireEvent, waitFor } from '@testing-library/react-native';
 import { mockApi } from '@shared/testing/mockApi';
 import { renderWithProviders } from '@shared/testing/render';
 import { useAuthStore } from '@features/auth/store';
@@ -186,4 +187,55 @@ test('shows how others rated them, and the rating on each past trade', async () 
   expect(getByText('3 trades')).toBeTruthy();
   expect(await findByRole('button', { name: /Demo Collector rated it 5 out of 5\.$/ })).toBeTruthy();
   expect(getByText('“Great packing!”')).toBeTruthy();
+});
+
+test('the ⋯ menu blocks them (after confirming); then the profile says so and offers Unblock', async () => {
+  let blocked = false;
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation((_title, _message, buttons) => {
+    // The menu, then the confirmation: both have "Block Mira K.".
+    buttons?.find(b => b.text === 'Block Mira K.')?.onPress?.();
+  });
+  const calls = mockProfileRoutes({
+    'GET /users/{id}': () => ({ body: mira({ isBlocked: blocked }) }),
+    'PUT /users/{id}/block': () => {
+      blocked = true;
+      return { status: 204 };
+    },
+    'DELETE /users/{id}/block': () => {
+      blocked = false;
+      return { status: 204 };
+    },
+  });
+  const { findByText, findByRole, queryByRole } = await renderScreen();
+  await findByText('Mira K.');
+
+  const { headerRight } = mockNavigation.setOptions.mock.lastCall[0];
+  await act(() => headerRight().props.onPress());
+  expect(alert.mock.calls[0][2]!.map(b => b.text)).toEqual(['Report Mira K.', 'Block Mira K.', 'Cancel']);
+  await waitFor(() => expect(calls.some(c => c.method === 'PUT' && c.path === '/users/u_mira/block')).toBe(true));
+
+  expect(await findByText('You’ve blocked Mira K. — you won’t see their posts, and neither of you can follow the other or offer a trade.')).toBeTruthy();
+  expect(queryByRole('button', { name: 'Follow Mira K.' })).toBeNull();
+  await fireEvent.press(await findByRole('button', { name: 'Unblock Mira K.' }));
+  await waitFor(() => expect(calls.some(c => c.method === 'DELETE')).toBe(true));
+  expect(await findByRole('button', { name: 'Follow Mira K.' })).toBeTruthy();
+  alert.mockRestore();
+});
+
+test('the ⋯ menu can report them', async () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation((_title, _message, buttons) => {
+    buttons?.find(b => b.text === 'Report Mira K.')?.onPress?.();
+  });
+  mockProfileRoutes();
+  const { findByText } = await renderScreen();
+  await findByText('Mira K.');
+
+  await act(() => mockNavigation.setOptions.mock.lastCall[0].headerRight().props.onPress());
+  expect(mockNavigation.navigate).toHaveBeenCalledWith('Report', {
+    targetType: 'user',
+    targetId: 'u_mira',
+    subject: 'Mira K.',
+    user: { id: 'u_mira', name: 'Mira K.' },
+  });
+  alert.mockRestore();
 });

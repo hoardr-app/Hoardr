@@ -25,6 +25,9 @@ import { TradeListScreen } from '@features/trades/screens/TradeListScreen';
 import { TradeComposerScreen } from '@features/trades/screens/TradeComposerScreen';
 import { TradeProofCaptureScreen } from '@features/trades/screens/TradeProofCaptureScreen';
 import { RateTradeScreen } from '@features/trades/screens/RateTradeScreen';
+import { ReportScreen } from '@features/safety/screens/ReportScreen';
+import { BlockedUsersScreen } from '@features/safety/screens/BlockedUsersScreen';
+import type { ReportTargetType } from '@features/safety/api';
 import { WantFormScreen, type WantPrefill } from '@features/wishlist/screens/WantFormScreen';
 import type { FollowListKind } from '@features/profile/api';
 import { AvatarCaptureScreen } from '@features/profile/screens/AvatarCaptureScreen';
@@ -77,6 +80,9 @@ export type RootStackParamList = {
   /** "I received their items": the proof photo. */
   TradeProofCapture: { tradeId: string };
   RateTrade: { tradeId: string };
+  /** `subject` says what's reported; `user` is the person behind it (offered a block afterwards). */
+  Report: { targetType: ReportTargetType; targetId: string; subject: string; user?: { id: string; name: string } };
+  BlockedUsers: undefined;
   /** Edit a want, or add one (optionally with what the barcode scanner found). */
   WantForm: { entryId: string } | { prefill?: WantPrefill } | undefined;
 };
@@ -94,7 +100,7 @@ function SplashScreen() {
 
 export function RootNavigator() {
   const theme = useTheme();
-  const { t } = useTranslation(['collections', 'profile', 'feed', 'notifications', 'trades', 'wishlist']);
+  const { t } = useTranslation(['collections', 'profile', 'feed', 'notifications', 'trades', 'wishlist', 'safety']);
   const status = useAuthStore(s => s.status);
   const hydrate = useAuthStore(s => s.hydrate);
 
@@ -143,6 +149,8 @@ export function RootNavigator() {
               <Stack.Screen name="TradeList" component={TradeListScreen} options={{ title: t('trades:tradeList.title') }} />
               <Stack.Screen name="TradeComposer" component={TradeComposerScreen} options={{ title: t('trades:composer.proposeTitle'), presentation: 'modal' }} />
               <Stack.Screen name="RateTrade" component={RateTradeScreen} options={{ title: t('trades:rate.title') }} />
+              <Stack.Screen name="Report" component={ReportScreen} options={{ title: t('safety:report.title'), presentation: 'modal' }} />
+              <Stack.Screen name="BlockedUsers" component={BlockedUsersScreen} options={{ title: t('safety:block.listTitle') }} />
               <Stack.Screen name="WantForm" component={WantFormScreen} options={{ title: t('wishlist:form.addTitle') }} />
             </Stack.Group>
             <Stack.Group screenOptions={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }}>

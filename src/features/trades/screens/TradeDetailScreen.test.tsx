@@ -297,3 +297,16 @@ describe('once completed', () => {
     expect(getByText('“Smooth trade!”')).toBeTruthy();
   });
 });
+
+test('a problem with a trade can be reported (and the partner blocked afterwards)', async () => {
+  mockApi({ 'GET /trades/{id}': { body: trade('t1') } });
+  const { findByRole } = await renderScreen();
+
+  await fireEvent.press(await findByRole('button', { name: 'Report a problem with this trade' }));
+  expect(navigation.navigate).toHaveBeenCalledWith('Report', {
+    targetType: 'trade',
+    targetId: 't1',
+    subject: 'Your trade with Jonas P.',
+    user: { id: 'u_jonas', name: 'Jonas P.' },
+  });
+});
