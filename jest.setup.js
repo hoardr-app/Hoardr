@@ -59,6 +59,9 @@ jest.mock('@react-native-firebase/messaging', () => ({
   setBackgroundMessageHandler: jest.fn(),
 }));
 
+// Icons draw nothing under Jest (the real package loads every icon plus react-native-svg).
+jest.mock('lucide-react-native', () => new Proxy({ __esModule: true }, { get: (target, name) => (name in target ? target[name] : () => null) }));
+
 // Tests pick a photo by programming launchImageLibrary's result (default: cancelled).
 jest.mock('react-native-image-picker', () => ({
   launchImageLibrary: jest.fn(async () => ({ didCancel: true })),

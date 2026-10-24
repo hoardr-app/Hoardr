@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, waitFor } from '@testing-library/react-native';
 import { mockApi } from '@shared/testing/mockApi';
 import { renderWithProviders } from '@shared/testing/render';
 import { NotificationBell } from '../components/NotificationBell';
@@ -59,6 +59,22 @@ test('words each kind, marks everything read on open but keeps the new ones high
   expect(calls.find(c => c.method === 'POST')?.body).toEqual({});
   // Still highlighted while you look at them.
   expect(getByRole('button', { name: /^Unread\. Mira K\./ })).toBeTruthy();
+});
+
+test('tapping one or "Mark all read" ends the highlight right away', async () => {
+  mockApi({
+    'GET /notifications': { body: { data: [notification('n1'), notification('n2', { preview: 'Second' })], nextCursor: null } },
+    'POST /notifications/read': { body: { count: 0 } },
+  });
+  const { findAllByRole, queryAllByRole } = await renderScreen();
+  await waitFor(async () => expect(await findAllByRole('button', { name: /^Unread\./ })).toHaveLength(2));
+
+  await fireEvent.press((await findAllByRole('button', { name: /^Unread\./ }))[0]);
+  await waitFor(() => expect(queryAllByRole('button', { name: /^Unread\./ })).toHaveLength(1));
+
+  const { headerRight } = navigation.setOptions.mock.lastCall[0];
+  await act(() => headerRight().props.onPress());
+  expect(queryAllByRole('button', { name: /^Unread\./ })).toHaveLength(0);
 });
 
 test('tapping one opens what it is about', async () => {

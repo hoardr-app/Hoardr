@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useLinkTo } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -69,8 +69,8 @@ function NotificationRow({ notification, unread, onPress }: { notification: Noti
 
 /**
  * The inbox. Opening it marks everything read (the badge clears), but what
- * was new stays highlighted while you're looking at it. Tapping one opens
- * what it's about (its app link).
+ * was new stays highlighted while you're looking at it, until you tap it or
+ * "Mark all read". Tapping one opens what it's about (its app link).
  */
 export function NotificationsScreen({ navigation }: Props) {
   const theme = useTheme();
@@ -90,19 +90,39 @@ export function NotificationsScreen({ navigation }: Props) {
     if (unreadOnOpen.length) markRead.mutate(undefined);
   }, [list.isPending, list.isError, unreadOnOpen, markRead]);
 
+  // Asking explicitly (or opening one) ends the "what was new" highlight too.
+  const unhighlight = useCallback(
+    (id?: string) =>
+      setHighlighted(current => {
+        if (!current || !id) return new Set();
+        const next = new Set(current);
+        next.delete(id);
+        return next;
+      }),
+    [],
+  );
+
   useLayoutEffect(() => {
     navigation.setOptions({
       headerRight: () => (
-        <Pressable accessibilityRole="button" accessibilityLabel={t('markAllRead')} hitSlop={theme.spacing.md} onPress={() => markRead.mutate(undefined)}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('markAllRead')}
+          hitSlop={theme.spacing.md}
+          onPress={() => {
+            unhighlight();
+            markRead.mutate(undefined);
+          }}>
           <Text color="brand" style={{ fontWeight: theme.typography.weights.bold }}>
             {t('markAllRead')}
           </Text>
         </Pressable>
       ),
     });
-  }, [navigation, markRead, t, theme]);
+  }, [navigation, markRead, unhighlight, t, theme]);
 
   const open = (n: Notification) => {
+    unhighlight(n.id);
     if (!n.readAt) markRead.mutate([n.id]);
     const path = pathFromAppLink(n.link);
     if (path) linkTo(path);

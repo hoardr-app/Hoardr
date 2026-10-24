@@ -204,7 +204,7 @@ Done — B0–B8 above (each has its own notes), 139 Jest tests, `tsc` and `esli
 - **Android 17 (API 37) debug builds ask for "nearby devices"** on first launch. That's `ACCESS_LOCAL_NETWORK`, added by React Native 0.88's *debug* manifest so the app can reach Metro and the mock server (`10.0.2.2`). Allow it (or `adb shell pm grant com.hoardr.app android.permission.ACCESS_LOCAL_NETWORK`); denying it leaves the app stuck on "Loading from 10.0.2.2:8081". Release builds don't request it.
 - **Emulator on this Windows machine**: the default launch hung "offline" (software OpenGL failed to load); this works: `emulator -avd Medium_Phone_API_37.0 -no-snapshot-load -gpu swiftshader_indirect -cores 4` (boots in ~35 s).
 - Restarting the mock server forgets every session (in-memory), so the app signs out on its next request — log in again.
-- The tab bar shows placeholder (crossed-box) icons: no tab icons were ever configured. Worth doing with the real design tokens (§1.4).
+- Tab bar icons come from `lucide-react-native` (drawn with `react-native-svg`, a native module, so adding it needed a native rebuild). Under Jest the icons are mocked to render nothing (`jest.setup.js`).
 
 ### Phase C — Trading core (maps to architecture Phase 4)
 - `features/wishlist`: want-list management, "open to trade" toggle on owned items.

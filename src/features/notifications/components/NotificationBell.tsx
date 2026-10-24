@@ -1,20 +1,19 @@
 import React from 'react';
 import { Pressable, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import { Bell } from 'lucide-react-native';
 import { Text } from '@shared/components';
 import { useTheme } from '@shared/theme/ThemeProvider';
 import { useUnreadCount } from '../api';
 
-/** 🔔 with the unread count; opens the notifications inbox. */
+/** A bell (styled like the tab bar icons) with the unread count; opens the notifications inbox. */
 export function NotificationBell({ onPress }: { onPress: () => void }) {
   const theme = useTheme();
   const { t } = useTranslation('notifications');
   const count = useUnreadCount().data ?? 0;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={t('bell', { count })} onPress={onPress} hitSlop={theme.spacing.md}>
-      <Text variant="title" accessibilityElementsHidden importantForAccessibility="no">
-        🔔
-      </Text>
+      <Bell color={theme.colors.textSecondary} size={24} />
       {count > 0 ? (
         <View
           accessibilityElementsHidden
