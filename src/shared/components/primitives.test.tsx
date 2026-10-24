@@ -4,6 +4,7 @@ import { ThemeProvider } from '@shared/theme/ThemeProvider';
 import { Avatar, initials } from './Avatar';
 import { Chip } from './Chip';
 import { ProgressBar } from './ProgressBar';
+import { StarRating, StarRatingInput } from './StarRating';
 import { EmptyState, ErrorState } from './StateViews';
 
 function renderWithTheme(ui: React.ReactElement) {
@@ -66,4 +67,40 @@ test('Avatar shows the photo when there is one, otherwise initials (hidden from 
   );
   expect(queryByText('MK', hidden)).toBeTruthy();
   expect(queryByTestId('avatar-image', hidden)).toBeNull();
+});
+
+test('StarRating reads as one sentence, or says there are no ratings', async () => {
+  const { getByLabelText, getByText, rerender } = await renderWithTheme(<StarRating value={4.25} count={12} />);
+  expect(getByLabelText('Rated 4.3 out of 5 from 12 ratings')).toBeTruthy();
+  expect(getByText('(12)')).toBeTruthy();
+
+  await rerender(
+    <ThemeProvider>
+      <StarRating value={null} count={0} />
+    </ThemeProvider>,
+  );
+  expect(getByText('No ratings yet')).toBeTruthy();
+});
+
+test('StarRatingInput: tap a star, or adjust it as one control with a screen reader', async () => {
+  const onChange = jest.fn();
+  const ui = (value: number | null) => (
+    <ThemeProvider>
+      <StarRatingInput value={value} onChange={onChange} label="Rate Jonas" />
+    </ThemeProvider>
+  );
+  const { getByRole, getByTestId, rerender } = await render(ui(null));
+
+  const control = getByRole('adjustable', { name: 'Rate Jonas' });
+  expect(control.props.accessibilityValue).toMatchObject({ text: 'Not rated yet' });
+  await fireEvent(control, 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
+  expect(onChange).toHaveBeenLastCalledWith(1);
+
+  await rerender(ui(4));
+  expect(getByRole('adjustable', { name: 'Rate Jonas' }).props.accessibilityValue).toMatchObject({ now: 4, text: '4 stars out of 5' });
+  await fireEvent(getByRole('adjustable', { name: 'Rate Jonas' }), 'accessibilityAction', { nativeEvent: { actionName: 'decrement' } });
+  expect(onChange).toHaveBeenLastCalledWith(3);
+
+  await fireEvent.press(getByTestId('star-5', { includeHiddenElements: true }));
+  expect(onChange).toHaveBeenLastCalledWith(5);
 });

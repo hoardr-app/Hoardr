@@ -20,6 +20,7 @@ import { PostPhotoCaptureScreen } from '@features/feed/screens/PostPhotoCaptureS
 import { LinkItemPickerScreen } from '@features/feed/screens/LinkItemPickerScreen';
 import { NotificationsScreen } from '@features/notifications/screens/NotificationsScreen';
 import { InAppBanner } from '@features/notifications/banner';
+import { TradeDetailScreen } from '@features/trades/screens/TradeDetailScreen';
 import type { FollowListKind } from '@features/profile/api';
 import { AvatarCaptureScreen } from '@features/profile/screens/AvatarCaptureScreen';
 import { EditProfileScreen } from '@features/profile/screens/EditProfileScreen';
@@ -62,6 +63,7 @@ export type RootStackParamList = {
   PostPhotoCapture: undefined;
   LinkItemPicker: undefined;
   Notifications: undefined;
+  TradeDetail: { tradeId: string };
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -77,7 +79,7 @@ function SplashScreen() {
 
 export function RootNavigator() {
   const theme = useTheme();
-  const { t } = useTranslation(['collections', 'profile', 'feed', 'notifications']);
+  const { t } = useTranslation(['collections', 'profile', 'feed', 'notifications', 'trades']);
   const status = useAuthStore(s => s.status);
   const hydrate = useAuthStore(s => s.hydrate);
 
@@ -122,6 +124,7 @@ export function RootNavigator() {
               <Stack.Screen name="PostComposer" component={PostComposerScreen} options={{ title: t('feed:composer.title'), presentation: 'modal' }} />
               <Stack.Screen name="LinkItemPicker" component={LinkItemPickerScreen} options={{ title: t('feed:linkItem.title') }} />
               <Stack.Screen name="Notifications" component={NotificationsScreen} options={{ title: t('notifications:title') }} />
+              <Stack.Screen name="TradeDetail" component={TradeDetailScreen} options={{ title: t('trades:detail.title') }} />
             </Stack.Group>
             <Stack.Group screenOptions={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }}>
               <Stack.Screen name="BarcodeScanner" component={BarcodeScannerScreen} />

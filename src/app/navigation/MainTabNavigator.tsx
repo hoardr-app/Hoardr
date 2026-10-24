@@ -11,9 +11,12 @@ import { useUnreadCount } from '@features/notifications/api';
 import { usePushNotifications } from '@features/notifications/push';
 import { useTheme } from '@shared/theme/ThemeProvider';
 
+export type DiscoverSegment = 'wants' | 'matches';
+
 export type MainTabParamList = {
   Feed: undefined;
-  Discover: undefined;
+  /** `segment` comes from links (hoardr://matches, hoardr://wishlist). */
+  Discover: { segment?: DiscoverSegment } | undefined;
   Collection: undefined;
   Trades: undefined;
   Profile: undefined;

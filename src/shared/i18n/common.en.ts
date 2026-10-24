@@ -77,6 +77,15 @@ export const commonEn = {
     moveUp: 'Move up',
     moveDown: 'Move down',
   },
+  rating: {
+    none: 'No ratings yet',
+    summary_one: 'Rated {{value}} out of 5 from {{count}} rating',
+    summary_other: 'Rated {{value}} out of 5 from {{count}} ratings',
+    input: 'Rating',
+    stars_one: '{{count}} star out of 5',
+    stars_other: '{{count}} stars out of 5',
+    notSet: 'Not rated yet',
+  },
   offline: {
     changes_one: '{{count}} change',
     changes_other: '{{count}} changes',

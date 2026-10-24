@@ -6,6 +6,7 @@ import { tagsEn } from '@features/collection/strings/tags.en';
 import { profileEn } from '@features/profile/strings.en';
 import { feedEn } from '@features/feed/strings.en';
 import { notificationsEn } from '@features/notifications/strings.en';
+import { tradesEn } from '@features/trades/strings.en';
 import { appEn } from './app.en';
 
 // Every string table, by language and namespace. The `en` tables are the
@@ -22,6 +23,7 @@ export const resources = {
     profile: profileEn,
     feed: feedEn,
     notifications: notificationsEn,
+    trades: tradesEn,
   },
 } as const;
 

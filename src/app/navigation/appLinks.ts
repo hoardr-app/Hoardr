@@ -1,5 +1,5 @@
 import { createNavigationContainerRef, getActionFromState, getStateFromPath } from '@react-navigation/native';
-import { linking } from './linking';
+import { linking, resolvePathAlias } from './linking';
 import type { RootStackParamList } from './RootNavigator';
 
 /** For navigating from outside a screen (e.g. a tapped push notification). */
@@ -21,7 +21,7 @@ export function pathFromAppLink(link: string): string | null {
 let pendingPath: string | null = null;
 
 function navigateToPath(path: string) {
-  const state = getStateFromPath(path, linking.config);
+  const state = getStateFromPath(resolvePathAlias(path), linking.config);
   if (!state) return;
   const action = getActionFromState(state, linking.config);
   if (action) navigationRef.dispatch(action);

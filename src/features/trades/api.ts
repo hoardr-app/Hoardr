@@ -1,0 +1,101 @@
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { apiClient } from '@shared/api/client';
+import type { components } from '@shared/api/generated/schema';
+import { isPages, updateInPages, useCursorQuery } from '@shared/api/pagination';
+
+export type Trade = components['schemas']['Trade'];
+export type TradeItem = components['schemas']['TradeItem'];
+export type TradeVersion = components['schemas']['TradeVersion'];
+export type TradePartner = components['schemas']['TradePartner'];
+export type TradeStatus = components['schemas']['TradeStatus'];
+export type TradeAction = components['schemas']['TradeAction'];
+/** The API's three non-overlapping lists (see GET /trades). */
+export type TradeBox = 'action' | 'waiting' | 'closed';
+
+// Every list of trades lives under ['trades'] (the three boxes and the badge
+// count), so one trade can be patched in all of them at once; a single trade
+// (its screen) is ['trade', id]. All of it is the user's own data, so it's
+// saved on the device and readable offline (e.g. at a convention). Trade
+// writes are online-only, like the social ones.
+export const tradeKeys = {
+  all: ['trades'] as const,
+  list: (box: TradeBox) => ['trades', box] as const,
+  actionCount: ['trades', 'action-count'] as const,
+  trade: (tradeId: string) => ['trade', tradeId] as const,
+};
+
+/** The copy of a trade in any cached list — shown instantly when opening it from a list. */
+export function findCachedTrade(queryClient: QueryClient, tradeId: string): Trade | undefined {
+  return queryClient
+    .getQueriesData<unknown>({ queryKey: tradeKeys.all })
+    .flatMap(([, data]) => (isPages<Trade>(data) ? data.pages.flatMap(p => p.data) : []))
+    .find(t => t.id === tradeId);
+}
+
+/** Applies `update` to the trade wherever it's cached. */
+export function patchTrade(queryClient: QueryClient, tradeId: string, update: (trade: Trade) => Trade) {
+  updateInPages<Trade>(queryClient, tradeKeys.all, tradeId, update);
+  queryClient.setQueryData<Trade>(tradeKeys.trade(tradeId), old => (old ? update(old) : old));
+}
+
+/**
+ * Every trade write returns the whole trade as it is now: show it everywhere
+ * right away, then refetch the lists — a change of turn or status moves it to
+ * another box, and the badge count may change.
+ */
+export function onTradeChanged(queryClient: QueryClient, trade: Trade) {
+  queryClient.setQueryData(tradeKeys.trade(trade.id), trade);
+  updateInPages<Trade>(queryClient, tradeKeys.all, trade.id, () => trade);
+  void queryClient.invalidateQueries({ queryKey: tradeKeys.all });
+}
+
+export function useTrades(box: TradeBox) {
+  return useCursorQuery<Trade>({
+    queryKey: tradeKeys.list(box),
+    fetchPage: async cursor => {
+      const { data, error } = await apiClient.GET('/trades', { params: { query: { box, cursor } } });
+      if (error) throw error;
+      return data;
+    },
+  });
+}
+
+export function useTrade(tradeId: string) {
+  const queryClient = useQueryClient();
+  return useQuery({
+    queryKey: tradeKeys.trade(tradeId),
+    queryFn: async () => {
+      const { data, error } = await apiClient.GET('/trades/{tradeId}', { params: { path: { tradeId } } });
+      if (error) throw error;
+      // The lists' copies may be older (the partner may have answered since).
+      updateInPages<Trade>(queryClient, tradeKeys.all, tradeId, () => data);
+      return data;
+    },
+    placeholderData: () => findCachedTrade(queryClient, tradeId),
+  });
+}
+
+/** Number of trades waiting on the user — for the Trades tab badge. */
+export function useTradeActionCount() {
+  return useQuery({
+    queryKey: tradeKeys.actionCount,
+    queryFn: async () => {
+      const { data, error } = await apiClient.GET('/trades/action-count');
+      if (error) throw error;
+      return data.count;
+    },
+  });
+}
+
+// ---- reading trade terms ----
+
+/** Sum of the known estimated values, and whether any item has none. */
+export function sideValue(items: TradeItem[]): { total: number; hasUnknown: boolean } {
+  const known = items.filter(i => i.estimatedValue != null).map(i => i.estimatedValue as number);
+  return { total: known.reduce((sum, value) => sum + value, 0), hasUnknown: known.length < items.length };
+}
+
+/** Items in these terms that can't be traded any more / were edited since they were offered. */
+export function termsProblems(items: TradeItem[]): { unavailable: TradeItem[]; changed: TradeItem[] } {
+  return { unavailable: items.filter(i => !i.isAvailable), changed: items.filter(i => i.isChanged) };
+}
