@@ -16,7 +16,16 @@ export const tradesEn = {
     changedNotice_one: '{{count}} item was edited after it was offered — check it before you accept.',
     changedNotice_other: '{{count}} items were edited after they were offered — check them before you accept.',
   },
+  tradeList: {
+    title: 'My trade list',
+    intro: 'Everything you have open to trade, across your collections. Collectors who want one of these see it in their matches.',
+    loading: 'Loading your trade list',
+    emptyTitle: 'Nothing on offer yet',
+    emptyMessage: 'Open an item in one of your collections and switch on “Open to trade” — collectors who want it will find it in their matches.',
+    emptyAction: 'Go to my collections',
+  },
   item: {
+    inTrade: 'In a trade',
     unavailable: 'No longer available',
     changed: 'Edited since offered',
     worthAbout: 'worth about {{value}}',

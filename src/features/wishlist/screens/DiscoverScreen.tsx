@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, RefreshControl, SectionList, View } from 'react-native';
+import { Alert, FlatList, RefreshControl, SectionList, View } from 'react-native';
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,7 +10,8 @@ import { apiErrorMessage } from '@shared/api/errors';
 import { useIsOnline } from '@shared/offline/network';
 import type { RootStackParamList } from '@app/navigation/RootNavigator';
 import type { DiscoverSegment, MainTabParamList } from '@app/navigation/MainTabNavigator';
-import { PRIORITIES, useDeleteWant, useWishlist, type WishlistEntry } from '../api';
+import { PRIORITIES, useDeleteWant, useMatches, useWishlist, type WishlistEntry } from '../api';
+import { MatchCard } from '../components/MatchCard';
 import { WantRow } from '../components/WantRow';
 
 const SECTION_TITLE_KEYS = { high: 'priority.sectionHigh', normal: 'priority.sectionNormal', low: 'priority.sectionLow' } as const;
@@ -101,14 +102,80 @@ function WantsList({ header }: { header: React.ReactElement }) {
   );
 }
 
-/** The Discover tab: your wishlist, and (C4) suggested trade matches. */
+function MatchesSkeleton() {
+  const theme = useTheme();
+  const { t } = useTranslation('wishlist');
+  return (
+    <View style={{ gap: theme.spacing.md }} accessibilityLabel={t('matches.loading')}>
+      {[0, 1].map(i => (
+        <Card key={i} style={{ gap: theme.spacing.md }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.md }}>
+            <Skeleton width={40} height={40} radius={20} />
+            <Skeleton width="40%" height={18} />
+          </View>
+          <Skeleton height={48} />
+        </Card>
+      ))}
+    </View>
+  );
+}
+
+/** Suggested direct trades — collectors who have what you want and/or want what you have. */
+function MatchesList({ header }: { header: React.ReactElement }) {
+  const theme = useTheme();
+  const { t } = useTranslation(['wishlist', 'common']);
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const matches = useMatches();
+
+  if (matches.isError && !matches.data) {
+    return <ErrorState message={apiErrorMessage(matches.error)} onRetry={() => void matches.refetch()} />;
+  }
+  const offlineAndEmpty = matches.isPending && matches.fetchStatus === 'paused';
+
+  return (
+    <FlatList
+      data={matches.data ?? []}
+      keyExtractor={m => m.user.id}
+      contentContainerStyle={{ padding: theme.spacing.lg, gap: theme.spacing.md }}
+      ListHeaderComponent={
+        <View style={{ gap: theme.spacing.md }}>
+          {header}
+          <Button label={t('matches.tradeList')} variant="secondary" onPress={() => navigation.navigate('TradeList')} />
+          {matches.isPending && !offlineAndEmpty ? <MatchesSkeleton /> : null}
+        </View>
+      }
+      ListEmptyComponent={
+        offlineAndEmpty ? (
+          <EmptyState title={t('common:offline.notLoadedTitle')} message={t('common:offline.notLoadedBody')} />
+        ) : matches.isPending ? undefined : (
+          <EmptyState
+            title={t('matches.emptyTitle')}
+            message={t('matches.emptyMessage')}
+            actionLabel={t('matches.emptyAction')}
+            onAction={() => navigation.navigate('WantForm')}
+          />
+        )
+      }
+      renderItem={({ item: match }) => (
+        <MatchCard
+          match={match}
+          onOpenProfile={() => navigation.navigate('UserProfile', { userId: match.user.id })}
+          onOpenItem={(item, mine) => navigation.navigate(mine ? 'ItemDetail' : 'PublicItem', { itemId: item.id })}
+        />
+      )}
+      refreshControl={<RefreshControl refreshing={matches.isRefetching} onRefresh={() => void matches.refetch()} />}
+    />
+  );
+}
+
+/** The Discover tab: suggested trade matches, and your wishlist. */
 export function DiscoverScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { t } = useTranslation('wishlist');
   const route = useRoute<RouteProp<MainTabParamList, 'Discover'>>();
   const linkedSegment = route.params?.segment;
-  const [segment, setSegment] = useState<DiscoverSegment>(linkedSegment ?? 'wants');
+  const [segment, setSegment] = useState<DiscoverSegment>(linkedSegment ?? 'matches');
 
   // A link (hoardr://matches, hoardr://wishlist) picks the segment, also when the tab is already open.
   useEffect(() => {
@@ -121,22 +188,15 @@ export function DiscoverScreen() {
         {t('discover.title')}
       </Text>
       <View style={{ flexDirection: 'row', gap: theme.spacing.xs }} accessibilityRole="radiogroup" accessibilityLabel={t('discover.segmentLabel')}>
-        <Chip label={t('discover.wants')} selected={segment === 'wants'} onPress={() => setSegment('wants')} />
         <Chip label={t('discover.matches')} selected={segment === 'matches'} onPress={() => setSegment('matches')} />
+        <Chip label={t('discover.wants')} selected={segment === 'wants'} onPress={() => setSegment('wants')} />
       </View>
     </View>
   );
 
   return (
     <View style={{ flex: 1, paddingTop: insets.top, backgroundColor: theme.colors.background }}>
-      {segment === 'wants' ? (
-        <WantsList header={header} />
-      ) : (
-        <View style={{ padding: theme.spacing.lg, gap: theme.spacing.lg }}>
-          {header}
-          <EmptyState title={t('discover.matches')} message={t('discover.matchesPlaceholder')} />
-        </View>
-      )}
+      {segment === 'wants' ? <WantsList header={header} /> : <MatchesList header={header} />}
     </View>
   );
 }

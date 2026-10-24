@@ -20,14 +20,17 @@ export type TradeItemRowProps = {
   selected?: boolean;
   /** Show "No longer available" / "Edited since offered" — only for terms that can still be accepted. */
   showProblems?: boolean;
+  /** Your own trade list: the item is locked by an accepted trade (isAvailable false there). */
+  showInTrade?: boolean;
 };
 
 /** One item in a set of trade terms or a picker: photo, title, condition, value, and any problem with it. */
-export function TradeItemRow({ item, onPress, selected, showProblems = false }: TradeItemRowProps) {
+export function TradeItemRow({ item, onPress, selected, showProblems = false, showInTrade = false }: TradeItemRowProps) {
   const theme = useTheme();
   const { t } = useTranslation('trades');
   const selectable = selected !== undefined;
   const unavailable = showProblems && !item.isAvailable;
+  const inTrade = showInTrade && !item.isAvailable;
 
   const content = (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.md, opacity: unavailable ? 0.6 : 1 }}>
@@ -43,6 +46,7 @@ export function TradeItemRow({ item, onPress, selected, showProblems = false }: 
             </Text>
           ) : null}
           {unavailable ? <Badge label={t('item.unavailable')} tone="danger" /> : null}
+          {inTrade ? <Badge label={t('item.inTrade')} tone="warning" /> : null}
           {showProblems && item.isChanged ? <Badge label={t('item.changed')} tone="warning" /> : null}
         </View>
       </View>
@@ -70,6 +74,7 @@ export function TradeItemRow({ item, onPress, selected, showProblems = false }: 
     conditionLabel(item.conditionGrade),
     item.estimatedValue != null ? t('item.worthAbout', { value: formatCurrency(item.estimatedValue) }) : null,
     unavailable ? t('item.unavailable') : null,
+    inTrade ? t('item.inTrade') : null,
     showProblems && item.isChanged ? t('item.changed') : null,
   ]
     .filter(Boolean)

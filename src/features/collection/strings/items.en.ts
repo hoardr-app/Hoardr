@@ -17,6 +17,9 @@ export const itemsEn = {
     trade: 'Trade',
   },
   detail: {
+    inTrade: 'In a trade',
+    lockedInTrade: 'It’s part of an accepted trade, so it stays on offer until that trade is finished or cancelled.',
+    openTrade: 'Open the trade',
     editItem: 'Edit item',
     notFound: 'This item no longer exists.',
     loading: 'Loading item',

@@ -7,6 +7,8 @@ import { uuidv4 } from '@shared/utils/id';
 export type WishlistEntry = components['schemas']['WishlistEntry'];
 export type WishlistPriority = components['schemas']['WishlistPriority'];
 export type CatalogItem = components['schemas']['CatalogItem'];
+export type Match = components['schemas']['Match'];
+export type MatchedItem = components['schemas']['MatchedItem'];
 
 export const PRIORITIES: WishlistPriority[] = ['high', 'normal', 'low'];
 
@@ -69,6 +71,18 @@ export function useUserWishlist(userId: string, { enabled = true }: { enabled?: 
       return data.data;
     },
     enabled,
+  });
+}
+
+/** Suggested direct trades: mutual first. Saved on the device like the wishlist. */
+export function useMatches() {
+  return useQuery({
+    queryKey: wishlistKeys.matches,
+    queryFn: async () => {
+      const { data, error } = await apiClient.GET('/matches/suggested');
+      if (error) throw error;
+      return data.data;
+    },
   });
 }
 

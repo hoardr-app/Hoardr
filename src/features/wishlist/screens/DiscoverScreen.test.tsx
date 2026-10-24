@@ -4,6 +4,7 @@ import { act, fireEvent, waitFor } from '@testing-library/react-native';
 import { onlineManager } from '@tanstack/react-query';
 import { mockApi } from '@shared/testing/mockApi';
 import { renderWithProviders } from '@shared/testing/render';
+import { tradeItem } from '@features/trades/testing';
 import { want } from '../testing';
 import { DiscoverScreen } from './DiscoverScreen';
 
@@ -17,7 +18,8 @@ jest.mock('@react-navigation/native', () => ({
 
 beforeEach(() => {
   mockNavigation.navigate.mockClear();
-  mockRouteParams = undefined;
+  // Matches is the default segment; these tests are about the wishlist.
+  mockRouteParams = { segment: 'wants' };
 });
 
 const wants = [
@@ -84,10 +86,72 @@ test('offline it shows the saved wishlist but not the add button', async () => {
   expect(queryByRole('button', { name: 'Add a want' })?.props.accessibilityState).toMatchObject({ disabled: true });
 });
 
-test('a link can open the Matches segment', async () => {
-  mockRouteParams = { segment: 'matches' };
-  mockApi({ 'GET /wishlist': { body: { data: wants } } });
-  const { getByRole } = await renderWithProviders(<DiscoverScreen />);
+describe('matches', () => {
+  beforeEach(() => {
+    mockRouteParams = undefined;
+  });
 
-  expect(getByRole('radio', { name: 'Matches' }).props.accessibilityState).toMatchObject({ selected: true });
+  const partner = (id: string, displayName: string) => ({ id, displayName, avatarUrl: null, ratingAverage: 4.5, ratingCount: 2, completedTradeCount: 3 });
+  const matched = (item: ReturnType<typeof tradeItem>, wantTitle: string, extra = {}) => ({
+    item,
+    wishlistEntryId: `want_${item.id}`,
+    wantTitle,
+    matchKind: 'title',
+    similarity: 0.77,
+    ...extra,
+  });
+  const matches = [
+    {
+      user: partner('u_mira', 'Mira K.'),
+      isMutual: true,
+      theyHave: [matched(tradeItem('i_falcon', { title: 'LEGO Millennium Falcon UCS 75192' }), 'Millennium Falcon')],
+      youHave: [matched(tradeItem('i_xwing', { title: 'LEGO Star Wars X-Wing Starfighter' }), 'X-Wing Starfighter')],
+    },
+    {
+      user: partner('u_sam', 'Sam T.'),
+      isMutual: false,
+      theyHave: [matched(tradeItem('i_etb', { title: 'Obsidian Flames ETB' }), 'Obsidian Flames ETB', { matchKind: 'catalog', similarity: 1 })],
+      youHave: [],
+    },
+  ];
+
+  test('is the default segment: who has what you want and wants what you have, and why each item matched', async () => {
+    mockApi({ 'GET /matches/suggested': { body: { data: matches } } });
+    const { findByText, getByText, getByRole, getAllByRole, getAllByText } = await renderWithProviders(<DiscoverScreen />);
+
+    expect(getByRole('radio', { name: 'Matches' }).props.accessibilityState).toMatchObject({ selected: true });
+    expect(await findByText('Mira K.')).toBeTruthy();
+    expect(getAllByText('Mutual match')).toHaveLength(1);
+    expect(getAllByRole('header', { name: 'Has 1 item you want' })).toHaveLength(2);
+    expect(getByRole('header', { name: 'Wants 1 of your items' })).toBeTruthy();
+    expect(getByText('Similar to your want “Millennium Falcon”')).toBeTruthy();
+    expect(getByText('They want: X-Wing Starfighter')).toBeTruthy();
+    expect(getByText('On your wishlist: Obsidian Flames ETB')).toBeTruthy();
+
+    await fireEvent.press(getByRole('button', { name: 'Open Mira K.’s profile' }));
+    expect(mockNavigation.navigate).toHaveBeenLastCalledWith('UserProfile', { userId: 'u_mira' });
+    await fireEvent.press(getByRole('button', { name: 'LEGO Millennium Falcon UCS 75192, Good' }));
+    expect(mockNavigation.navigate).toHaveBeenLastCalledWith('PublicItem', { itemId: 'i_falcon' });
+    await fireEvent.press(getByRole('button', { name: 'LEGO Star Wars X-Wing Starfighter, Good' }));
+    expect(mockNavigation.navigate).toHaveBeenLastCalledWith('ItemDetail', { itemId: 'i_xwing' });
+    await fireEvent.press(getByRole('button', { name: 'My trade list' }));
+    expect(mockNavigation.navigate).toHaveBeenLastCalledWith('TradeList');
+  });
+
+  test('no matches yet points to adding a want', async () => {
+    mockApi({ 'GET /matches/suggested': { body: { data: [] } } });
+    const { findByText, getByRole } = await renderWithProviders(<DiscoverScreen />);
+
+    expect(await findByText('No matches yet')).toBeTruthy();
+    await fireEvent.press(getByRole('button', { name: 'Add a want' }));
+    expect(mockNavigation.navigate).toHaveBeenCalledWith('WantForm');
+  });
+
+  test('a link can open the Wants segment', async () => {
+    mockRouteParams = { segment: 'wants' };
+    mockApi({ 'GET /wishlist': { body: { data: wants } } });
+    const { getByRole } = await renderWithProviders(<DiscoverScreen />);
+
+    expect(getByRole('radio', { name: 'Wants' }).props.accessibilityState).toMatchObject({ selected: true });
+  });
 });

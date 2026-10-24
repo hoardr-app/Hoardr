@@ -15,6 +15,7 @@ import { conditionLabel } from '../conditionGrades';
 import { isUnsynced } from '../sync';
 import { useTagCategories, type ItemTag } from '../tagsApi';
 import { ItemTagRows } from '../components/ItemTagRows';
+import { TradeToggle } from '../components/TradeToggle';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ItemDetail'>;
 
@@ -203,8 +204,11 @@ export function ItemDetailScreen({ navigation, route }: Props) {
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.xs }}>
             {data.conditionGrade ? <Badge label={conditionLabel(data.conditionGrade)} tone="brand" /> : null}
             {data.isOpenToTrade ? <Badge label={t('openToTrade')} tone="success" /> : null}
+            {data.activeTradeId ? <Badge label={t('detail.inTrade')} tone="warning" /> : null}
           </View>
         </View>
+
+        <TradeToggle item={data} onOpenTrade={tradeId => navigation.navigate('TradeDetail', { tradeId })} />
 
         <Card style={{ gap: theme.spacing.md }}>
           <TagRows collectionId={data.collectionId} tags={data.tags ?? []} />

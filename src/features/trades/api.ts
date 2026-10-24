@@ -2,6 +2,7 @@ import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-quer
 import { apiClient } from '@shared/api/client';
 import type { components } from '@shared/api/generated/schema';
 import { isPages, updateInPages, useCursorQuery } from '@shared/api/pagination';
+import { NOT_PERSISTED } from '@shared/api/queryClient';
 
 export type Trade = components['schemas']['Trade'];
 export type TradeItem = components['schemas']['TradeItem'];
@@ -22,6 +23,9 @@ export const tradeKeys = {
   list: (box: TradeBox) => ['trades', box] as const,
   actionCount: ['trades', 'action-count'] as const,
   trade: (tradeId: string) => ['trade', tradeId] as const,
+  /** Your items open to trade (persisted); someone else's sit under ['users', id] (not). */
+  myTradeable: ['tradeable', 'me'] as const,
+  userTradeable: (userId: string) => ['users', userId, 'tradeable-items'] as const,
 };
 
 /** The copy of a trade in any cached list — shown instantly when opening it from a list. */
@@ -83,6 +87,35 @@ export function useTradeActionCount() {
       const { data, error } = await apiClient.GET('/trades/action-count');
       if (error) throw error;
       return data.count;
+    },
+  });
+}
+
+/**
+ * Your trade list: everything open to trade, across collections (locked ones
+ * have isAvailable false). Server data — an "open to trade" switch flipped
+ * offline shows up here once it has synced.
+ */
+export function useMyTradeableItems() {
+  return useQuery({
+    queryKey: tradeKeys.myTradeable,
+    queryFn: async () => {
+      const { data, error } = await apiClient.GET('/me/tradeable-items');
+      if (error) throw error;
+      return data.data;
+    },
+  });
+}
+
+/** What you can ask `userId` for in a trade. */
+export function useUserTradeableItems(userId: string) {
+  return useQuery({
+    ...NOT_PERSISTED,
+    queryKey: tradeKeys.userTradeable(userId),
+    queryFn: async () => {
+      const { data, error } = await apiClient.GET('/users/{userId}/tradeable-items', { params: { path: { userId } } });
+      if (error) throw error;
+      return data.data;
     },
   });
 }
