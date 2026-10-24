@@ -15,9 +15,11 @@ test('adds the item by its catalog entry, then says it is on the wishlist', asyn
       return { status: 201, body: created };
     },
   });
-  const { findByRole, findByLabelText } = await renderWithProviders(<WantThisButton title="LEGO X-Wing (sealed)" catalogItemId="cat_xwing" />);
+  const { getByRole, findByLabelText } = await renderWithProviders(<WantThisButton title="LEGO X-Wing (sealed)" catalogItemId="cat_xwing" />);
 
-  await fireEvent.press(await findByRole('button', { name: 'Want this' }));
+  // Enabled once your wishlist has loaded (it has to know whether the item is already on it).
+  await waitFor(() => expect(getByRole('button', { name: 'Want this' }).props.accessibilityState).toMatchObject({ disabled: false }));
+  await fireEvent.press(getByRole('button', { name: 'Want this' }));
   expect(await findByLabelText('LEGO X-Wing (sealed) is on your wishlist')).toBeTruthy();
   await waitFor(() => expect(calls.find(c => c.method === 'POST')?.body).toMatchObject({ catalogItemId: 'cat_xwing', priority: 'normal' }));
 });

@@ -123,7 +123,7 @@ function MatchesSkeleton() {
 /** Suggested direct trades — collectors who have what you want and/or want what you have. */
 function MatchesList({ header }: { header: React.ReactElement }) {
   const theme = useTheme();
-  const { t } = useTranslation(['wishlist', 'common']);
+  const { t } = useTranslation(['wishlist', 'common', 'trades']);
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const matches = useMatches();
 
@@ -161,6 +161,20 @@ function MatchesList({ header }: { header: React.ReactElement }) {
           match={match}
           onOpenProfile={() => navigation.navigate('UserProfile', { userId: match.user.id })}
           onOpenItem={(item, mine) => navigation.navigate(mine ? 'ItemDetail' : 'PublicItem', { itemId: item.id })}
+          footer={
+            <Button
+              label={t('trades:propose.button')}
+              accessibilityLabel={t('trades:propose.a11y', { name: match.user.displayName })}
+              onPress={() =>
+                navigation.navigate('TradeComposer', {
+                  partnerId: match.user.id,
+                  // What matched, pre-selected: their items you want, your items they want.
+                  youGet: match.theyHave.map(m => m.item.id),
+                  youGive: match.youHave.map(m => m.item.id),
+                })
+              }
+            />
+          }
         />
       )}
       refreshControl={<RefreshControl refreshing={matches.isRefetching} onRefresh={() => void matches.refetch()} />}

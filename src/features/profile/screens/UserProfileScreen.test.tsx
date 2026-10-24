@@ -158,3 +158,19 @@ test('shows what they want, and how many of your items match', async () => {
   expect(await findByLabelText('X-Wing Starfighter, High priority. You have 1 that matches')).toBeTruthy();
   expect(getByRole('header', { name: 'Wants' })).toBeTruthy();
 });
+
+test('another collector can be offered a trade', async () => {
+  mockProfileRoutes();
+  const { findByRole } = await renderScreen();
+
+  await fireEvent.press(await findByRole('button', { name: 'Propose a trade to Mira K.' }));
+  expect(mockNavigation.navigate).toHaveBeenCalledWith('TradeComposer', { partnerId: 'u_mira' });
+});
+
+test('no trade offers to someone you blocked', async () => {
+  mockProfileRoutes({ 'GET /users/{id}': { body: mira({ isBlocked: true }) } });
+  const { findByText, queryByRole } = await renderScreen();
+
+  expect(await findByText('Mira K.')).toBeTruthy();
+  expect(queryByRole('button', { name: 'Propose a trade to Mira K.' })).toBeNull();
+});

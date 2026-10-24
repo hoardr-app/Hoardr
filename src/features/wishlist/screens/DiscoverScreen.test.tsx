@@ -136,6 +136,10 @@ describe('matches', () => {
     expect(mockNavigation.navigate).toHaveBeenLastCalledWith('ItemDetail', { itemId: 'i_xwing' });
     await fireEvent.press(getByRole('button', { name: 'My trade list' }));
     expect(mockNavigation.navigate).toHaveBeenLastCalledWith('TradeList');
+
+    // "Propose trade" starts the offer with what matched, on both sides.
+    await fireEvent.press(getByRole('button', { name: 'Propose a trade to Mira K.' }));
+    expect(mockNavigation.navigate).toHaveBeenLastCalledWith('TradeComposer', { partnerId: 'u_mira', youGet: ['i_falcon'], youGive: ['i_xwing'] });
   });
 
   test('no matches yet points to adding a want', async () => {

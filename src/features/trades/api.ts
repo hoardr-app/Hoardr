@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { apiClient } from '@shared/api/client';
 import type { components } from '@shared/api/generated/schema';
 import { isPages, updateInPages, useCursorQuery } from '@shared/api/pagination';
@@ -107,17 +107,61 @@ export function useMyTradeableItems() {
   });
 }
 
-/** What you can ask `userId` for in a trade. */
-export function useUserTradeableItems(userId: string) {
+/** What you can ask `userId` for in a trade (null: not known yet). */
+export function useUserTradeableItems(userId: string | null) {
   return useQuery({
     ...NOT_PERSISTED,
-    queryKey: tradeKeys.userTradeable(userId),
+    queryKey: tradeKeys.userTradeable(userId ?? ''),
     queryFn: async () => {
-      const { data, error } = await apiClient.GET('/users/{userId}/tradeable-items', { params: { path: { userId } } });
+      const { data, error } = await apiClient.GET('/users/{userId}/tradeable-items', { params: { path: { userId: userId! } } });
       if (error) throw error;
       return data.data;
     },
+    enabled: !!userId,
   });
+}
+
+// ---- writes ----
+// Online-only; a lost connection is an error to retry, not a silent pause.
+// The draft's client id makes a retry after a lost response safe (the server
+// returns the existing trade / version instead of creating another).
+
+export type TradeTermsInput = { id: string; youGive: string[]; youGet: string[]; message: string };
+
+const cleanMessage = (message: string) => message.trim() || null;
+
+export function useProposeTrade() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    networkMode: 'always',
+    mutationFn: async ({ partnerId, id, youGive, youGet, message }: TradeTermsInput & { partnerId: string }) => {
+      const { data, error } = await apiClient.POST('/trades', { body: { id, partnerId, youGive, youGet, message: cleanMessage(message) } });
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: trade => onTradeChanged(queryClient, trade),
+  });
+}
+
+export function useCounterTrade(tradeId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    networkMode: 'always',
+    mutationFn: async ({ id, youGive, youGet, message }: TradeTermsInput) => {
+      const { data, error } = await apiClient.POST('/trades/{tradeId}/counter', {
+        params: { path: { tradeId } },
+        body: { id, youGive, youGet, message: cleanMessage(message) },
+      });
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: trade => onTradeChanged(queryClient, trade),
+  });
+}
+
+/** The API error code (e.g. item_unavailable, offer_changed), if it is one. */
+export function tradeErrorCode(error: unknown): string | null {
+  return (error as { error?: { code?: string } } | null)?.error?.code ?? null;
 }
 
 // ---- reading trade terms ----

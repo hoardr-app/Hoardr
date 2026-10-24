@@ -22,6 +22,7 @@ import { NotificationsScreen } from '@features/notifications/screens/Notificatio
 import { InAppBanner } from '@features/notifications/banner';
 import { TradeDetailScreen } from '@features/trades/screens/TradeDetailScreen';
 import { TradeListScreen } from '@features/trades/screens/TradeListScreen';
+import { TradeComposerScreen } from '@features/trades/screens/TradeComposerScreen';
 import { WantFormScreen, type WantPrefill } from '@features/wishlist/screens/WantFormScreen';
 import type { FollowListKind } from '@features/profile/api';
 import { AvatarCaptureScreen } from '@features/profile/screens/AvatarCaptureScreen';
@@ -69,6 +70,8 @@ export type RootStackParamList = {
   TradeDetail: { tradeId: string };
   /** Everything you have open to trade. */
   TradeList: undefined;
+  /** A new offer to `partnerId` (optionally with items pre-selected), or a counteroffer to `tradeId`. */
+  TradeComposer: { partnerId: string; youGive?: string[]; youGet?: string[] } | { tradeId: string };
   /** Edit a want, or add one (optionally with what the barcode scanner found). */
   WantForm: { entryId: string } | { prefill?: WantPrefill } | undefined;
 };
@@ -133,6 +136,7 @@ export function RootNavigator() {
               <Stack.Screen name="Notifications" component={NotificationsScreen} options={{ title: t('notifications:title') }} />
               <Stack.Screen name="TradeDetail" component={TradeDetailScreen} options={{ title: t('trades:detail.title') }} />
               <Stack.Screen name="TradeList" component={TradeListScreen} options={{ title: t('trades:tradeList.title') }} />
+              <Stack.Screen name="TradeComposer" component={TradeComposerScreen} options={{ title: t('trades:composer.proposeTitle'), presentation: 'modal' }} />
               <Stack.Screen name="WantForm" component={WantFormScreen} options={{ title: t('wishlist:form.addTitle') }} />
             </Stack.Group>
             <Stack.Group screenOptions={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }}>
