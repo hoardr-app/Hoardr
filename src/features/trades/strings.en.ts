@@ -146,6 +146,7 @@ export const tradesEn = {
     receivedHint: 'What you gave has left your collection. Add what you got to one of yours:',
     addTo: 'Add to',
     addItem: 'Add “{{title}}”',
+    added: '✓ “{{title}}” is in {{collection}}',
     noCollections: 'Create a collection first, then add what you received to it.',
     createCollection: 'New collection',
     ratings: 'Ratings',

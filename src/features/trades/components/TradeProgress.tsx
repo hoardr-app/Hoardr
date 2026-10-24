@@ -6,7 +6,7 @@ import { useTheme } from '@shared/theme/ThemeProvider';
 import { apiErrorMessage } from '@shared/api/errors';
 import { useIsOnline } from '@shared/offline/network';
 import { formatDate } from '@shared/utils/format';
-import { useCollections } from '@features/collection/api';
+import { useCollections, useItems } from '@features/collection/api';
 import { useCancelTrade, type Trade, type TradeItem } from '../api';
 
 const PHOTO_SIZE = 96;
@@ -143,6 +143,10 @@ function ReceivedItems({ items, onAdd, onNewCollection }: { items: TradeItem[]; 
   const [chosen, setChosen] = useState<string | null>(null);
   const list = collections.data ?? [];
   const collectionId = chosen ?? list[0]?.id ?? null;
+  // Already added (found on the emulator: the button stayed, inviting a duplicate).
+  // Same title in the chosen collection = it's there.
+  const inCollection = useItems(collectionId ?? undefined).data ?? [];
+  const collectionName = list.find(c => c.id === collectionId)?.name ?? '';
 
   return (
     <View style={{ gap: theme.spacing.sm }}>
@@ -157,9 +161,15 @@ function ReceivedItems({ items, onAdd, onNewCollection }: { items: TradeItem[]; 
               <Chip key={c.id} label={c.name} selected={c.id === collectionId} onPress={() => setChosen(c.id)} />
             ))}
           </View>
-          {items.map(item => (
-            <Button key={item.id} label={t('completed.addItem', { title: item.title })} variant="secondary" onPress={() => onAdd(collectionId, item)} />
-          ))}
+          {items.map(item =>
+            inCollection.some(i => i.title === item.title) ? (
+              <Text key={item.id} color="success">
+                {t('completed.added', { title: item.title, collection: collectionName })}
+              </Text>
+            ) : (
+              <Button key={item.id} label={t('completed.addItem', { title: item.title })} variant="secondary" onPress={() => onAdd(collectionId, item)} />
+            ),
+          )}
         </>
       ) : collections.isPending ? null : (
         <>

@@ -310,3 +310,21 @@ test('a problem with a trade can be reported (and the partner blocked afterwards
     user: { id: 'u_jonas', name: 'Jonas P.' },
   });
 });
+
+test('a received item already added to the chosen collection says so instead of offering a duplicate', async () => {
+  mockApi({
+    'GET /trades/{id}': { body: trade('t1', { status: 'completed', turn: null, needsYou: false, expiresAt: null, allowedActions: [] }) },
+    'GET /collections': {
+      body: {
+        data: [{ id: 'c1', userId: 'u_demo', name: 'Pokémon Cards', visibility: 'public', isTradeable: true, itemKind: 'physical', itemCount: 1, totalEstimatedValue: 0, coverPhotoUrl: null, createdAt: '2026-01-01T00:00:00Z' }],
+      },
+    },
+    'GET /collections/{id}/items': {
+      body: { data: [{ id: 'i9', collectionId: 'c1', title: 'Blastoise — Base Set 2/102', conditionGrade: 'good', estimatedValue: 220, isOpenToTrade: false, tags: [], photos: [], createdAt: '2026-10-24T00:00:00Z' }] },
+    },
+  });
+  const { findByText, queryByRole } = await renderScreen();
+
+  expect(await findByText('✓ “Blastoise — Base Set 2/102” is in Pokémon Cards')).toBeTruthy();
+  expect(queryByRole('button', { name: 'Add “Blastoise — Base Set 2/102”' })).toBeNull();
+});

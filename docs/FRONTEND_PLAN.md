@@ -29,7 +29,9 @@ Scope: the mobile app only (`C:\Users\ritti\AndroidStudioProjects\HoardrApp`). T
 
 **Phase B (§2) is implemented** and was run on an Android emulator against the mock server — see "Phase B status" under §2. The one thing not yet seen working is a real push arriving (needs the Firebase service-account key on the mock server).
 
-Not done yet: Phases C–D, the shelf/display-case customization UI, and Storybook/visual catalog for the design system.
+**Phase C (§2) is implemented** — the trading core: wishlist and fuzzy-matched suggestions, trade offers with counteroffers, accepting, confirming receipt with proof photos, ratings, trade notifications, and reporting / blocking — and the full trade lifecycle was run on an Android emulator against the mock server. See "Phase C status" under §2.
+
+Not done yet: Phase D, the shelf/display-case customization UI, and Storybook/visual catalog for the design system.
 
 ### Glossary — the three dev-time processes (easy to mix up)
 - **Gradle** (`./gradlew assembleDebug` / `npm run android`'s build step): compiles native Kotlin/Java/C++ into the installed `.apk`. Only needs re-running when native code/dependencies change.
@@ -124,7 +126,7 @@ Full instructions live in `mock-server/README.md` — **read that before deletin
 ### 1.7 Navigation shell
 - Root navigator: auth stack (logged out) vs. main app (bottom tabs) — switched based on auth state from a Zustand `useAuthStore`.
 - Bottom tabs: **Feed**, **Discover/Match**, **Collection**, **Trades**, **Profile** — matches the five pillars of the product.
-- Deep link scheme (`hoardr://`) configured now even though nothing needs it yet — retrofitting deep links later is painful; getting the config right early is cheap. Needed later for shareable collection links, trade invites, and push-notification routing.
+- Deep link scheme (`hoardr://`) configured now even though nothing needs it yet — retrofitting deep links later is painful; getting the config right early is cheap. Needed later for shareable collection links, trade invites, and push-notification routing. **Correction (Phase C, C10):** only the JS side (`linking.ts`) was set up here; the scheme wasn't registered with the OS until C10 (Android intent filter, iOS `CFBundleURLTypes`), so links from outside the app didn't open it before then.
 
 **Milestone 1 exit criteria**: app builds and runs on both platforms, shows a themed empty shell with working tab navigation, hits a mocked API through React Query, and has at least 3 reusable primitive components with tests.
 
@@ -285,7 +287,34 @@ Contract-first, same as Phases A/B: C1 lands the whole trading contract + mock b
   - **`ReportScreen`** (modal route `Report: { targetType, targetId, subject, user? }`) instead of a bottom sheet (the design system has no sheet yet): the seven reasons as a radio group, details (required for "Something else"), "*name* isn't told who reported it", one client id per report. Afterwards: "Thanks for reporting" and, when there's a person behind it, **"Block *name*"** right there.
   - **Entry points**: users — a "⋯" header menu on other profiles (Report / Block); posts — the "⋯" menu now shows for everyone (yours: Delete; others': Report post); comments — long-press / screen-reader action "Report comment" on others' comments (on your own post, long-press offers both Delete and Report); items — "Report this item" on `PublicItemScreen`; trades — "Report a problem with this trade" on the trade screen.
   - **Blocking** (`useSetBlocked`, `useBlockActions`): a confirmation that says what it does (no posts/comments/collections either way, no follows or offers, open offers closed, they aren't told). It takes effect on screen at once — everything by that person is dropped from the cached feeds, comments, inbox, people lists and matches (new `removeWhereInPages` in `shared/api/pagination.ts`), the profile flips to "You've blocked …" with **Unblock** (no Follow / Propose) — then the server's view is refetched (it also closed open offers). **"Blocked users"** (`BlockedUsersScreen`, from the Profile tab) lists them with Unblock.
-- **C10 — Verify**: Jest for each step's screens/hooks (mock-api tests for every 409 path), `tsc` + `eslint` clean, production bundle builds. Run the **Milestone 4 flow on the emulator**: demo user proposes → seeded user counters (`/dev/simulate`) → demo accepts → both confirm with proof photos → both rate → history + ratings on both profiles; plus a report and a block. Record it as "Phase C status" below. Detox stays deferred (not installed — see Phase A status); add it before the closed beta if the manual lifecycle run proves fragile.
+- **C10 — Verify** ✅: see "Phase C status" below.
+
+#### Phase C status
+Done — C1–C9 above (each has its own notes), 245 Jest tests, `tsc` and `eslint` clean (0 errors), production JS bundle builds. Commits C1–C10 on `phase-c-trading`.
+
+**Milestone 4 run on a device (Android emulator, API 37, against the mock server; the seeded users played the other side via `/dev/simulate`):**
+- Matches tab: mutual matches with fuzzy-title explanations ("Similar to your want “Blastoise Base Set”"), ratings on the cards.
+- **The full trade lifecycle**: "Propose trade" on Sam's match → composer pre-selected what matched (a locked item listed as "In a trade", not pickable) → added an item and a message → review → sent; Sam countered (asked for the X-Wing) → the screen showed "Your turn" and the change → **countered back** without it (composer started from Sam's terms) → Sam accepted → "Handing over"; Sam confirmed → **I confirmed with a camera photo** (the real upload pipeline: resize → pre-signed URL → PUT → confirm) → completed; the history read "You countered — Removed from what you give: …" etc.
+- **After completion**: the items I gave left my collection; "Add what you received" pre-filled the add-item form (title, condition, value) and saved it; **rated Sam 5 ★** with a comment; Sam rated back (4 ★) — both show on the trade, in the inbox ("Sam T. rated your trade 4 out of 5 …"), and on profiles ("Rated 4.5 out of 5 from 4 ratings · 4 trades", the history entry with Sam's rating).
+- Inbox: every trade notification type worded and quoted; tapping one opened the trade. Trades tab badge counted what needs me.
+- **Report & block**: reported Mira's post (server logged it) → "Block Mira K." from the thanks screen → her post left the feed at once and my open offer to her moved to Closed as Expired → unblocked from "Blocked users".
+- Wishlist: added a want via catalog search ("lugia" → Lugia — Neo Genesis), High priority.
+
+**Found and fixed on the device:**
+- **A trade opened from a notification could be stale**: it still said "Sam T. hasn't rated this trade yet" after he had — the copy cached a minute earlier counted as fresh (60 s `staleTime`), and without FCM there was no push to refresh it. `useTrade` now always asks the server when the screen opens (`staleTime: 0`; the cached copy shows meanwhile). Regression test: `trades/useTrade.test.tsx`.
+- **"Add what you received" invited duplicates**: the Add button stayed after adding. It now says "✓ “…” is in *collection*" when the chosen collection already has an item with that title.
+- **`hoardr://` links never opened the app from outside it** (older than Phase C: the scheme was only configured in JS — `linking.ts` — never registered with the OS, so in-app notification taps worked but shared links / trade invites / `adb am start` didn't). Added the `VIEW`/`BROWSABLE` intent filter for `hoardr` to `AndroidManifest.xml` (needed a native rebuild — x86_64 debug build verified, 2 min) and `CFBundleURLTypes` to iOS `Info.plist` (the SceneDelegate already forwards URLs to `RCTLinkingManager`; iOS not built — no Mac). Verified on the emulator: a cold start from `hoardr://trades/<id>` opens the trade (session restored), and `hoardr://matches` lands on Discover › Matches.
+
+**Not yet verified:**
+- A real push (needs the Firebase service-account key — same as Phase B); the trade pushes' refresh logic is covered by tests only.
+- On the device: decline / withdraw / cancel-with-reason, the 409 `offer_changed` path, locked-item edit form, the scanner's want mode (camera), offline behaviour of the trading screens, picking a proof photo from the library — all covered by Jest, not tried by hand.
+- iOS (no Mac).
+- Detox is still not installed (§4 wants the full trade lifecycle as the Phase C E2E flow); the manual run above went smoothly, but the lifecycle is long enough that an automated version is worth adding before the closed beta.
+
+**Things to know when running it:**
+- The **native app must be rebuilt once** for Phase C (the deep-link intent filter): `npm run android` (or `cd android && ./gradlew installDebug`).
+- Driving the other side of a trade from one device: `/dev/simulate` with `trade_propose` / `trade_counter` / `trade_accept` / `trade_decline` / `trade_withdraw` / `trade_confirm` / `trade_cancel` / `trade_rate` / `match` and `"actor": "<email>"` — see `mock-server/README.md` "Trading". Screens refresh on pull-to-refresh, on opening a trade, and on returning to the app (or instantly with real pushes).
+- The seed data gives the demo user an offer from Jonas waiting on them (3 versions), an offer to Mira, an accepted trade with Ana (Ana already confirmed, with a photo), a declined and a completed trade, and matches with everyone.
 
 ### Phase D — Polish & growth features (maps to architecture Phase 6, v2)
 - Shelf/display-case drag-and-drop customization (Reanimated + Gesture Handler) — build this once the functional collection view has been validated with real users.
@@ -349,3 +378,4 @@ Foundations (§1) are done — items 1–5 below (the original plan) are complet
 7. ~~Create a real Firebase project and drop in `google-services.json` (see §1.1) before wiring push notifications in Phase B.~~ Done for Android (Phase B step B0); iOS still needs an Apple Developer account.
 8. Add the GitHub Actions CI workflow from §4 (`tsc`, `eslint`, `jest` on every PR) — not yet created.
 9. ~~Phase B~~ Done — see "Phase B status" in §2. **Next**: see a real push end to end (Firebase service-account key on the mock server), then start Phase C (trading core) — contract-first again: trades/wishlist endpoints in `openapi.yaml` + `mock-server` before any screens.
+10. ~~Phase C~~ Done — see "Phase C status" in §2. **Next**: before the closed beta (Milestone 4 is its gate), a real push end to end, Detox for the trade lifecycle, the CI workflow (item 8), and the test files that keep Jest alive on their own (C5 notes); then Phase D.

@@ -93,6 +93,11 @@ export function useTrade(tradeId: string) {
       return data;
     },
     placeholderData: () => findCachedTrade(queryClient, tradeId),
+    // The partner can act at any moment (and without FCM there's no push to
+    // say so): opening a trade always asks the server, showing the cached copy
+    // meanwhile. Found on the emulator — a trade opened from "rated your
+    // trade" still showed "hasn't rated yet" from a copy cached a minute before.
+    staleTime: 0,
   });
 }
 
