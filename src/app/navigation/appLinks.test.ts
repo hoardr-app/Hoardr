@@ -5,6 +5,8 @@ test.each([
   ['hoardr://posts/p1', '/posts/p1'],
   ['hoardr://users/u_mira', '/users/u_mira'],
   ['hoardr://notifications', '/notifications'],
+  ['hoardr://trades/t1', '/trades/t1'],
+  ['hoardr://matches', '/discover/matches'],
   ['https://evil.example/posts/p1', null],
   ['hoardr://', null],
 ])('%s -> %s', (link, path) => {

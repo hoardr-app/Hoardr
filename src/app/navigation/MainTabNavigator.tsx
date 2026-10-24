@@ -8,6 +8,7 @@ import { CollectionsScreen } from '@features/collection/screens/CollectionsScree
 import { TradesScreen } from '@features/trades/screens/TradesScreen';
 import { ProfileScreen } from '@features/profile/screens/ProfileScreen';
 import { useUnreadCount } from '@features/notifications/api';
+import { useTradeActionCount } from '@features/trades/api';
 import { usePushNotifications } from '@features/notifications/push';
 import { useTheme } from '@shared/theme/ThemeProvider';
 
@@ -24,6 +25,8 @@ export type MainTabParamList = {
 
 const Tab = createBottomTabNavigator<MainTabParamList>();
 
+const badge = (count: number) => (count > 0 ? (count > 99 ? '99+' : count) : undefined);
+
 const TAB_ICONS: Record<keyof MainTabParamList, LucideIcon> = {
   Feed: Newspaper,
   Discover: Compass,
@@ -35,8 +38,9 @@ const TAB_ICONS: Record<keyof MainTabParamList, LucideIcon> = {
 export function MainTabNavigator() {
   const { t } = useTranslation('app');
   const theme = useTheme();
-  // Also keeps the unread count fresh app-wide (it polls while mounted).
+  // Also keeps both counts fresh app-wide (they poll while mounted).
   const unread = useUnreadCount().data ?? 0;
+  const tradesNeedingYou = useTradeActionCount().data ?? 0;
   usePushNotifications();
   return (
     <Tab.Navigator
@@ -49,10 +53,10 @@ export function MainTabNavigator() {
           return <Icon color={color} size={size} />;
         },
       })}>
-      <Tab.Screen name="Feed" component={FeedScreen} options={{ title: t('tabs.feed'), tabBarBadge: unread > 0 ? (unread > 99 ? '99+' : unread) : undefined }} />
+      <Tab.Screen name="Feed" component={FeedScreen} options={{ title: t('tabs.feed'), tabBarBadge: badge(unread) }} />
       <Tab.Screen name="Discover" component={DiscoverScreen} options={{ title: t('tabs.discover') }} />
       <Tab.Screen name="Collection" component={CollectionsScreen} options={{ title: t('tabs.collections') }} />
-      <Tab.Screen name="Trades" component={TradesScreen} options={{ title: t('tabs.trades') }} />
+      <Tab.Screen name="Trades" component={TradesScreen} options={{ title: t('tabs.trades'), tabBarBadge: badge(tradesNeedingYou) }} />
       <Tab.Screen name="Profile" component={ProfileScreen} options={{ title: t('tabs.profile') }} />
     </Tab.Navigator>
   );

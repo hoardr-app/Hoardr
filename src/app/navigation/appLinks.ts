@@ -9,19 +9,20 @@ export const navigationRef = createNavigationContainerRef<RootStackParamList>();
  * Notifications (in-app and push) carry an app link like
  * "hoardr://posts/123". Returns the in-app path ("/posts/123") to hand to
  * React Navigation's linkTo, or null for anything that isn't one of our links
- * — links come from the server, so never follow arbitrary URLs.
+ * — links come from the server, so never follow arbitrary URLs. Short aliases
+ * ("hoardr://matches") come back as their real path ("/discover/matches").
  */
 export function pathFromAppLink(link: string): string | null {
   const prefix = linking.prefixes.find(p => link.startsWith(p));
   if (!prefix) return null;
   const path = link.slice(prefix.length).replace(/^\/+/, '');
-  return path ? `/${path}` : null;
+  return path ? resolvePathAlias(`/${path}`) : null;
 }
 
 let pendingPath: string | null = null;
 
 function navigateToPath(path: string) {
-  const state = getStateFromPath(resolvePathAlias(path), linking.config);
+  const state = getStateFromPath(path, linking.config);
   if (!state) return;
   const action = getActionFromState(state, linking.config);
   if (action) navigationRef.dispatch(action);

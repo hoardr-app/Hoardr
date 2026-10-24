@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { PermissionsAndroid, Platform } from 'react-native';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import {
   AuthorizationStatus,
   deleteToken,
@@ -14,7 +14,9 @@ import {
   type RemoteMessage,
 } from '@react-native-firebase/messaging';
 import { apiClient } from '@shared/api/client';
-import { openAppLink } from '@app/navigation/appLinks';
+import { openAppLink, pathFromAppLink } from '@app/navigation/appLinks';
+import { tradeKeys } from '@features/trades/api';
+import { wishlistKeys } from '@features/wishlist/api';
 import { onBeforeSignOut } from '@features/auth/store';
 import { useBanner } from './banner';
 import { notificationKeys } from './api';
@@ -75,6 +77,22 @@ onBeforeSignOut(unregisterFromPush);
 
 const linkOf = (message: RemoteMessage) => (typeof message.data?.link === 'string' ? message.data.link : undefined);
 
+/**
+ * A push changes more than the inbox: one about a trade means the trade (its
+ * box, the Trades badge) moved on; one about a match means new matches.
+ */
+function refreshForMessage(queryClient: QueryClient, message: RemoteMessage) {
+  void queryClient.invalidateQueries({ queryKey: notificationKeys.all });
+  const link = linkOf(message);
+  const path = link ? pathFromAppLink(link) : null;
+  const tradeId = path?.match(/^\/trades\/([^/?]+)/)?.[1];
+  if (tradeId) {
+    void queryClient.invalidateQueries({ queryKey: tradeKeys.all });
+    void queryClient.invalidateQueries({ queryKey: tradeKeys.trade(tradeId) });
+  }
+  if (path?.startsWith('/discover/matches')) void queryClient.invalidateQueries({ queryKey: wishlistKeys.matches });
+}
+
 function openMessage(message: RemoteMessage | null) {
   const link = message && linkOf(message);
   if (link) openAppLink(link);
@@ -100,13 +118,13 @@ export function usePushNotifications() {
         registerToken(token).catch(() => undefined);
       }),
       onMessage(messaging, message => {
-        void queryClient.invalidateQueries({ queryKey: notificationKeys.all });
+        refreshForMessage(queryClient, message);
         const { title, body } = message.notification ?? {};
         if (title) useBanner.getState().show({ title, body, link: linkOf(message) });
       }),
       // Tapped while the app was in the background.
       onNotificationOpenedApp(messaging, message => {
-        void queryClient.invalidateQueries({ queryKey: notificationKeys.all });
+        refreshForMessage(queryClient, message);
         openMessage(message);
       }),
     ];

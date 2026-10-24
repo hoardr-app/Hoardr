@@ -96,6 +96,9 @@ export function useTrade(tradeId: string) {
   });
 }
 
+/** Like the unread-notification count: re-checked while the app is open, on return to it, and when a push arrives. */
+const ACTION_COUNT_POLL_MS = 60 * 1000;
+
 /** Number of trades waiting on the user — for the Trades tab badge. */
 export function useTradeActionCount() {
   return useQuery({
@@ -105,6 +108,7 @@ export function useTradeActionCount() {
       if (error) throw error;
       return data.count;
     },
+    refetchInterval: ACTION_COUNT_POLL_MS,
   });
 }
 
