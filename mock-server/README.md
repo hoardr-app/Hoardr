@@ -16,7 +16,7 @@ Serves on `http://localhost:4000`. Health check: `GET /health`.
 
 Demo account seeded on boot: `demo@hoardr.app` / `password123`, with four collections: "LEGO Star Wars", "Nintendo Switch Games", "Pokémon Cards" (has "Pokémon" and "Rarity" tag categories and tagged cards, for trying grouping/sorting) — all public, tradeable, physical — and "Steam Library" (private, not tradeable, digital, items without a condition). Newly signed-up users start with no collections.
 
-Demo barcodes the catalog knows (also printed on startup): `0045496590741` (Zelda TotK), `5702017415498` (LEGO X-Wing), `0820650850813` (Pokémon ETB), `0045557340018` (Funko Vader). Any other code returns 404 → the app offers manual entry. You can type these into the scanner screen's manual field on an emulator.
+Demo barcodes the catalog knows (also printed on startup): `0045496590741` (Zelda TotK), `5702017415498` (LEGO X-Wing), `0820650850813` (Pokémon ETB), `0045557340018` (Funko Vader). Any other code returns 404 → the app offers manual entry. The catalog (`src/data/catalogSeed.js`) also has a few dozen search-only entries for `GET /catalog/search`. You can type these into the scanner screen's manual field on an emulator.
 
 Google/Apple sign-in (`POST /auth/oauth/{provider}`): the mock does **not** verify identity tokens — it just reads the JWT claims (if any) to map the same account to the same mock user. The real backend must verify them against Google's/Apple's JWKS.
 
@@ -52,7 +52,42 @@ The push carries `data.link` (e.g. `hoardr://posts/{id}`) for tap-to-open, and `
 curl -X POST localhost:4000/dev/simulate -H "Content-Type: application/json" -d '{"action":"comment"}'
 ```
 
-Body: `action` (`react` | `comment` | `follow`, required); optional `target` (email, default `demo@hoardr.app`), `actor` (email, default a random other user), `postId` (default the target's latest post), `reaction`, `text`. Repeating it always produces a fresh notification.
+Body: `action` (`react` | `comment` | `follow`, required); optional `target` (email, default `demo@hoardr.app`), `actor` (email, default a random other user), `postId` (default the target's latest post), `reaction`, `text`. Repeating it always produces a fresh notification. The trading actions below use the same endpoint.
+
+## Trading (Phase C)
+
+Code: `src/trading.js` (catalog search, wishlist, tradeable items, matches, trades), `src/matching.js` (fuzzy matching), `src/safety.js` (reports, blocks), `src/blocking.js`, `src/reputation.js` (ratings + trade history); seeds in `src/data/tradingSeed.js` and the catalog in `src/data/catalogSeed.js`.
+
+- **Answers are from the caller's side**: a trade has `youGive` / `youGet`, `turn: you | partner`, `allowedActions` (exactly the buttons to show), `needsYou`. One resource covers the whole lifecycle: `proposed` (offer + counteroffers as `versions[]`) → `accepted` → `completed`, or `declined` / `withdrawn` / `expired` / `cancelled`.
+- **Terms are snapshots**: each version stores the items as they were when proposed; `isAvailable` (can still be traded) and `isChanged` (owner edited title/condition since) are live.
+- **Accepting names the version** (`versionId`); stale → 409 `offer_changed`. Accepting **locks** the items (`Item.activeTradeId`, owner-only): no delete, move, taking off trade, or making the collection private/untradeable (409 `item_in_trade`), and every other open offer containing them expires (`closedReason: items_unavailable`). Open offers also expire 14 days after their latest version (checked lazily on each trading request — the real backend should run a scheduled job).
+- **Completion**: each side uploads a proof photo (`POST /trades/{id}/proof-photos/upload-url` → PUT → `POST /trades/{id}/confirm-received`). When both have confirmed, the items each side gave are deleted from their collections (photos are kept for the trade history). Cancel (with a reason) is possible until you've confirmed yourself. Then one rating each (1–5 + comment); profiles show `ratingAverage` / `ratingCount` / `completedTradeCount`.
+- **Matching** (wishlist ↔ items open to trade, `GET /matches/suggested`, `matchCount`, `match_found` notifications): same catalog entry, or trigram title similarity ≥ 0.5 — the average of Jaccard similarity and how much of the want's trigrams appear in the item title, case/accent/punctuation-insensitive. Two *different* catalog entries never match. The real backend should do this with Postgres `pg_trgm` (`similarity` / `word_similarity`, GIN index). `GET /catalog/search` uses the same scoring with a 0.3 threshold.
+- **Blocking**: if someone blocks you, they (and their posts) are 404 for you; either way, each disappears from the other's feed, comments, search, follower lists, notifications and matches, follows are removed, open offers between you expire silently (`closedReason: blocked`), and new follows/offers are 409 `blocked`. Accepted trades carry on.
+- **Reports** (`POST /reports`) are only logged here (`[report] …`); the real backend feeds a moderation queue.
+- **Wishlists are public** (`GET /users/{id}/wishlist`); on someone else's list, `matchCount` counts *your* items that match.
+
+**Seeded for the demo user**: wants (Millennium Falcon, Blastoise Base Set, the Obsidian Flames ETB from the catalog, Chrono Trigger, Super Metroid), so `GET /matches/suggested` has mutual matches with Jonas, Sam and Mira (catalog and fuzzy-title ones) and a one-sided one with Ana. Trades: Jonas's offer with **three versions, your turn**; your offer to Mira, **waiting**; an **accepted** trade with Ana where Ana already confirmed with a photo (your Zelda is locked); a trade **declined** by Sam; a **completed** trade with Mira that Mira rated and you haven't. Ratings exist on the older history too.
+
+### Playing the other side (dev only)
+`POST /dev/simulate` with `action`:
+
+| action | the simulated user… |
+|---|---|
+| `trade_propose` | proposes a trade to `target` (one of their items for one of the target's) |
+| `trade_counter` | counters an offer where it's their turn (asks for one more item) |
+| `trade_accept` / `trade_decline` | accepts / declines an offer where it's their turn |
+| `trade_withdraw` | withdraws their own open offer |
+| `trade_confirm` | confirms receipt on an accepted trade (with a placeholder proof photo) |
+| `trade_cancel` | cancels an accepted trade they haven't confirmed (`text` = reason) |
+| `trade_rate` | rates a completed trade (`score`, `text` optional) |
+| `match` | lists an item matching one of `target`'s wants → `match_found` |
+
+Optional: `target` (default the demo user), `actor` (the other participant; default: whoever the most recently updated eligible trade is with), `tradeId`. For example, after proposing a trade to Jonas in the app:
+
+```bash
+curl -X POST localhost:4000/dev/simulate -H "Content-Type: application/json" -d '{"action":"trade_counter","actor":"jonas@hoardr.app"}'
+```
 
 From the React Native app:
 - iOS Simulator: `http://localhost:4000`

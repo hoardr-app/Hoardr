@@ -22,6 +22,8 @@ const {
 const { issueTokens, requireAuth } = require('./auth');
 const { notFound, badRequest, publicBaseUrl, simulateModeration, resolveClientId } = require('./http');
 const { registerSocialRoutes, devRouter, serializeMe } = require('./social');
+const { registerTradingRoutes, devActions, serializeCatalogItem, offerableBy, onItemOfferable } = require('./trading');
+const { registerSafetyRoutes } = require('./safety');
 
 const PORT = process.env.PORT || 4000;
 const CONDITION_GRADES = ['sealed', 'mint', 'near_mint', 'good', 'played', 'loose', 'signed'];
@@ -161,6 +163,7 @@ function serializeItem(item, req) {
   const isOwner = collections.get(item.collectionId)?.userId === req.userId;
   return {
     ...item,
+    activeTradeId: isOwner ? item.activeTradeId : null,
     photos: item.photos.filter(p => isOwner || p.moderationStatus === 'approved').map(p => ({
       id: p.id,
       url: `${publicBaseUrl(req)}/mock-s3/${p.key}`,
@@ -238,7 +241,18 @@ function validateItemFields(body, { partial, collection }) {
   return Object.keys(errors).length ? errors : null;
 }
 
-const EDITABLE_ITEM_FIELDS = ['title', 'conditionGrade', 'notes', 'estimatedValue', 'isOpenToTrade', 'catalogItemId'];
+// Items in an accepted, unfinished trade are locked: they can't leave the
+// trade by being deleted, moved, taken off trade or hidden (private / not
+// tradeable collection). Edits that keep them tradeable are fine.
+function itemInTrade(res) {
+  return res.status(409).json({
+    error: { code: 'item_in_trade', message: 'This item is part of an accepted trade — finish or cancel the trade first' },
+  });
+}
+
+const lockedItemsIn = collectionId => itemsIn(collectionId).filter(i => i.activeTradeId);
+
+const EDITABLE_ITEM_FIELDS =['title', 'conditionGrade', 'notes', 'estimatedValue', 'isOpenToTrade', 'catalogItemId'];
 
 function pickItemFields(body) {
   return Object.fromEntries(EDITABLE_ITEM_FIELDS.filter(k => k in body).map(k => [k, body[k]]));
@@ -351,6 +365,8 @@ router.patch('/collections/:collectionId', requireAuth, (req, res) => {
   }
   const settings = resolveSettings(req, res, collection);
   if (!settings) return;
+  const hidesItems = settings.visibility === 'private' || !settings.isTradeable;
+  if (hidesItems && lockedItemsIn(collection.id).length) return itemInTrade(res);
   Object.assign(collection, { name }, settings);
   // Not tradeable (or private) any more: nothing in it can stay on offer.
   if (!collection.isTradeable) {
@@ -364,6 +380,7 @@ router.patch('/collections/:collectionId', requireAuth, (req, res) => {
 router.delete('/collections/:collectionId', requireAuth, (req, res) => {
   const collection = ownedCollection(req, res);
   if (!collection) return;
+  if (lockedItemsIn(collection.id).length) return itemInTrade(res);
   for (const item of itemsIn(collection.id)) {
     item.photos.forEach(p => blobs.delete(p.key));
     items.delete(item.id);
@@ -533,6 +550,7 @@ router.post('/collections/:collectionId/items', requireAuth, (req, res) => {
     conditionGrade: body.conditionGrade ?? null,
     tags: tags.map(t => ({ categoryId: t.categoryId, valueId: t.valueId })),
   });
+  if (offerableBy(item, req.userId)) onItemOfferable(item);
   res.status(201).json(serializeItem(item, req));
 });
 
@@ -546,6 +564,9 @@ router.patch('/items/:itemId', requireAuth, (req, res) => {
   const item = ownedItem(req, res);
   if (!item) return;
   const body = req.body || {};
+  const moves = 'collectionId' in body && body.collectionId !== item.collectionId;
+  if (item.activeTradeId && (moves || body.isOpenToTrade === false)) return itemInTrade(res);
+  const wasOfferable = offerableBy(item, req.userId);
   let target = collections.get(item.collectionId);
   if ('collectionId' in body) {
     target = collections.get(body.collectionId);
@@ -574,12 +595,14 @@ router.patch('/items/:itemId', requireAuth, (req, res) => {
   }
   Object.assign(item, pickItemFields(body));
   if (!target.isTradeable) item.isOpenToTrade = false;
+  if (!wasOfferable && offerableBy(item, req.userId)) onItemOfferable(item);
   res.json(serializeItem(item, req));
 });
 
 router.delete('/items/:itemId', requireAuth, (req, res) => {
   const item = ownedItem(req, res);
   if (!item) return;
+  if (item.activeTradeId) return itemInTrade(res);
   item.photos.forEach(p => blobs.delete(p.key));
   items.delete(item.id);
   res.status(204).send();
@@ -642,16 +665,20 @@ router.post('/catalog/scan', requireAuth, (req, res) => {
   if (!match) {
     return res.status(404).json({ error: { code: 'no_catalog_match', message: 'No catalog entry found for this barcode' } });
   }
-  res.json(match);
+  res.json(serializeCatalogItem(match));
 });
 
 registerSocialRoutes(router, { serializeCollection });
+registerTradingRoutes(router);
+registerSafetyRoutes(router);
 require('./data/socialSeed');
+require('./data/tradingSeed');
 
 app.use('/api/v1', router);
 
-// Dev-only helpers (outside the contract) — see devRouter() in social.js.
-app.use('/dev', devRouter());
+// Dev-only helpers (outside the contract) — see devRouter() in social.js and
+// devActions() in trading.js.
+app.use('/dev', devRouter(devActions()));
 
 // ---- object storage stand-in (NOT part of the API contract) ----
 // Plays the role of S3/R2 + CDN. Real uploads go to the bucket's pre-signed
@@ -683,5 +710,6 @@ app.listen(PORT, () => {
   console.log('Demo login -> email: demo@hoardr.app  password: password123');
   console.log('Other seeded users (same password): mira@hoardr.app, jonas@hoardr.app, ana@hoardr.app, sam@hoardr.app');
   console.log('Trigger a notification for the demo user: POST /dev/simulate with {"action": "react" | "comment" | "follow"} (see README)');
+  console.log('Play the other side of a trade: POST /dev/simulate with {"action": "trade_propose" | "trade_counter" | "trade_accept" | "trade_decline" | "trade_withdraw" | "trade_confirm" | "trade_cancel" | "trade_rate" | "match"}');
   console.log(`Scannable demo barcodes: ${[...catalogByBarcode.keys()].join(', ')}`);
 });

@@ -1,6 +1,7 @@
 /* eslint-env node */
 // Phase B social layer: profiles, follows, posts, comments, reactions,
 // notifications and push-device registration. Contract: openapi.yaml.
+// Blocking (Phase C) filters most of what's here — see blocking.js.
 
 const express = require('express');
 const { nanoid } = require('nanoid');
@@ -16,9 +17,10 @@ const {
   reactions,
   notifications,
   devices,
-  tradeHistory,
 } = require('./data/store');
 const { requireAuth } = require('./auth');
+const { hasBlocked, isBlockedBetween } = require('./blocking');
+const { completedTradesOf, ratingFor, serializeRating, reputationOf } = require('./reputation');
 const { notFound, badRequest, blobUrl, simulateModeration, resolveClientId, paginate, newestFirst } = require('./http');
 const { sendPush } = require('./push');
 
@@ -76,6 +78,8 @@ function serializeProfile(user, req) {
     postCount: [...posts.values()].filter(p => p.authorId === user.id).length,
     isFollowing: isFollowing(req.userId, user.id),
     isMe: user.id === req.userId,
+    isBlocked: hasBlocked(req.userId, user.id),
+    ...reputationOf(user.id),
     createdAt: user.createdAt,
   };
 }
@@ -134,14 +138,16 @@ function serializeNotification(n, req) {
   return { ...rest, actor: userSummary(users.get(actorId), req) };
 }
 
-function serializeTrade(trade, userId, req) {
-  const partnerId = trade.userIds.find(id => id !== userId);
+// An entry of reputation.completedTradesOf(), from `userId`'s side.
+function serializeHistoryEntry(entry, userId, req) {
+  const historyItem = i => ({ title: i.title, photoUrl: i.photoKey && blobs.has(i.photoKey) ? blobUrl(req, i.photoKey) : null });
   return {
-    id: trade.id,
-    partner: userSummary(users.get(partnerId), req),
-    gave: trade.gave[userId].map(i => ({ title: i.title, photoUrl: null })),
-    received: trade.gave[partnerId].map(i => ({ title: i.title, photoUrl: null })),
-    completedAt: trade.completedAt,
+    id: entry.id,
+    partner: userSummary(users.get(entry.partnerId), req),
+    gave: entry.gave.map(historyItem),
+    received: entry.received.map(historyItem),
+    rating: serializeRating(ratingFor(entry.id, entry.partnerId)),
+    completedAt: entry.completedAt,
   };
 }
 
@@ -152,13 +158,36 @@ const REACTION_EMOJI = { like: '👍', love: '❤️', fire: '🔥', wow: '😮'
 // Push text is English here; the real backend should localize it for the
 // recipient. The in-app list doesn't use it — the app builds that text itself.
 function pushText(n, actor) {
+  const name = actor.displayName;
   switch (n.type) {
     case 'post_reaction':
-      return { title: actor.displayName, body: `reacted ${REACTION_EMOJI[n.reaction]} to your post` };
+      return { title: name, body: `reacted ${REACTION_EMOJI[n.reaction]} to your post` };
     case 'post_comment':
-      return { title: `${actor.displayName} commented on your post`, body: n.preview ?? '' };
+      return { title: `${name} commented on your post`, body: n.preview ?? '' };
     case 'new_follower':
-      return { title: actor.displayName, body: 'started following you' };
+      return { title: name, body: 'started following you' };
+    case 'trade_offer_received':
+      return { title: `${name} sent you a trade offer`, body: n.preview ?? 'Tap to review it' };
+    case 'trade_countered':
+      return { title: `${name} countered your trade offer`, body: n.preview ?? 'Tap to see what changed' };
+    case 'trade_accepted':
+      return { title: `${name} accepted your trade offer`, body: 'Confirm when you receive their items' };
+    case 'trade_declined':
+      return { title: name, body: 'declined your trade offer' };
+    case 'trade_withdrawn':
+      return { title: name, body: 'withdrew their trade offer' };
+    case 'trade_expired':
+      return { title: `Your trade offer with ${name} expired`, body: 'Tap to see why' };
+    case 'trade_confirmed':
+      return { title: `${name} received your items`, body: 'Confirm when you receive theirs' };
+    case 'trade_completed':
+      return { title: `Your trade with ${name} is complete`, body: 'Tap to rate the trade' };
+    case 'trade_cancelled':
+      return { title: `${name} cancelled your trade`, body: n.preview ?? '' };
+    case 'trade_rated':
+      return { title: `${name} rated your trade ${'★'.repeat(n.rating)}`, body: n.preview ?? '' };
+    case 'match_found':
+      return { title: `${name} has something you want`, body: n.preview ?? '' };
   }
 }
 
@@ -170,7 +199,9 @@ function notify(userId, fields, { at, silent } = {}) {
     userId,
     postId: null,
     commentId: null,
+    tradeId: null,
     reaction: null,
+    rating: null,
     preview: null,
     readAt: null,
     createdAt: at ?? now(),
@@ -307,17 +338,26 @@ function isUploaded(req, kind, photoKey) {
 
 // ---- route helpers ----
 
+// Someone who blocked you doesn't exist for you (404), and neither do their posts.
 function findUser(req, res) {
   const user = users.get(req.params.userId);
-  if (!user) notFound(res, 'User');
-  return user ?? null;
+  if (!user || hasBlocked(user.id, req.userId)) {
+    notFound(res, 'User');
+    return null;
+  }
+  return user;
 }
 
 function findPost(req, res) {
   const post = posts.get(req.params.postId);
-  if (!post) notFound(res, 'Post');
-  return post ?? null;
+  if (!post || hasBlocked(post.authorId, req.userId)) {
+    notFound(res, 'Post');
+    return null;
+  }
+  return post;
 }
+
+const notBlockedWith = req => userId => !isBlockedBetween(req.userId, userId);
 
 function sendPage(req, res, list, serialize) {
   const page = paginate(req, res, list);
@@ -381,7 +421,7 @@ function registerSocialRoutes(router, { serializeCollection }) {
     const q = typeof req.query.q === 'string' ? req.query.q.trim().toLowerCase() : '';
     if (!q) return badRequest(res, 'q is required', { q: 'required' });
     const matches = [...users.values()]
-      .filter(u => u.id !== req.userId && u.displayName.toLowerCase().includes(q))
+      .filter(u => u.id !== req.userId && u.displayName.toLowerCase().includes(q) && notBlockedWith(req)(u.id))
       .sort((a, b) => a.displayName.localeCompare(b.displayName));
     sendPage(req, res, matches, userListEntry);
   });
@@ -410,16 +450,16 @@ function registerSocialRoutes(router, { serializeCollection }) {
   router.get('/users/:userId/trades', requireAuth, (req, res) => {
     const user = findUser(req, res);
     if (!user) return;
-    const trades = tradeHistory
-      .filter(t => t.userIds.includes(user.id))
-      .sort((a, b) => b.completedAt.localeCompare(a.completedAt));
-    sendPage(req, res, trades, (t, r) => serializeTrade(t, user.id, r));
+    sendPage(req, res, completedTradesOf(user.id), (entry, r) => serializeHistoryEntry(entry, user.id, r));
   });
 
   router.put('/users/:userId/follow', requireAuth, (req, res) => {
     const user = findUser(req, res);
     if (!user) return;
     if (user.id === req.userId) return badRequest(res, "You can't follow yourself");
+    if (isBlockedBetween(req.userId, user.id)) {
+      return res.status(409).json({ error: { code: 'blocked', message: "You can't follow someone you've blocked" } });
+    }
     follow(req.userId, user.id);
     res.json(serializeProfile(user, req));
   });
@@ -437,7 +477,8 @@ function registerSocialRoutes(router, { serializeCollection }) {
     const list = follows
       .filter(f => f[side] === user.id)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-      .map(f => users.get(f[other]));
+      .map(f => users.get(f[other]))
+      .filter(u => notBlockedWith(req)(u.id));
     sendPage(req, res, list, userListEntry);
   };
   router.get('/users/:userId/followers', requireAuth, followList('followeeId', 'followerId'));
@@ -448,7 +489,7 @@ function registerSocialRoutes(router, { serializeCollection }) {
   router.get('/feed', requireAuth, (req, res) => {
     const scope = req.query.scope ?? 'following';
     if (!['following', 'everyone'].includes(scope)) return badRequest(res, 'scope must be following | everyone', { scope: 'invalid' });
-    let list = [...posts.values()];
+    let list = [...posts.values()].filter(p => notBlockedWith(req)(p.authorId));
     if (scope === 'following') {
       const authors = new Set([req.userId, ...follows.filter(f => f.followerId === req.userId).map(f => f.followeeId)]);
       list = list.filter(p => authors.has(p.authorId));
@@ -512,7 +553,7 @@ function registerSocialRoutes(router, { serializeCollection }) {
     const post = findPost(req, res);
     if (!post) return;
     const list = [...comments.values()]
-      .filter(c => c.postId === post.id)
+      .filter(c => c.postId === post.id && notBlockedWith(req)(c.authorId))
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
     sendPage(req, res, list, serializeComment);
   });
@@ -541,7 +582,7 @@ function registerSocialRoutes(router, { serializeCollection }) {
 
   // ---- notifications ----
 
-  const mine = req => [...notifications.values()].filter(n => n.userId === req.userId);
+  const mine = req => [...notifications.values()].filter(n => n.userId === req.userId && notBlockedWith(req)(n.actorId));
   const unreadCount = req => ({ count: mine(req).filter(n => !n.readAt).length });
 
   router.get('/notifications', requireAuth, (req, res) => {
@@ -590,11 +631,14 @@ function registerSocialRoutes(router, { serializeCollection }) {
 //   curl -X POST localhost:4000/dev/simulate -H "Content-Type: application/json" -d "{\"action\":\"comment\"}"
 // Body: { action: 'react' | 'comment' | 'follow', target?: email (default the
 // demo user), actor?: email (default a random other user), postId?, reaction?, text? }
+// Other modules add actions (trading: trade_* and match) via `extraActions`:
+// { [action]: ({ targetUser, actorUser, body }) => [status, json] }, where
+// actorUser is only set when the request names one.
 
 const SAMPLE_COMMENTS = ['Great find! 🔥', 'How much did you pay for it?', 'Would you trade this?', 'Nice condition on that one.'];
 const pick = list => list[Math.floor(Math.random() * list.length)];
 
-function devRouter() {
+function devRouter(extraActions = {}) {
   const dev = express.Router();
   dev.use(express.json());
   dev.post('/simulate', (req, res) => {
@@ -602,6 +646,12 @@ function devRouter() {
     const byEmail = email => [...users.values()].find(u => u.email === email);
     const targetUser = byEmail(target);
     if (!targetUser) return res.status(404).json({ error: `No user ${target}` });
+    if (extraActions[action]) {
+      const named = actor ? byEmail(actor) : undefined;
+      if (actor && (!named || named.id === targetUser.id)) return res.status(400).json({ error: 'actor must be another existing user' });
+      const [status, json] = extraActions[action]({ targetUser, actorUser: named, body: req.body });
+      return res.status(status).json(json);
+    }
     const actorUser = actor ? byEmail(actor) : pick([...users.values()].filter(u => u.id !== targetUser.id && u.password));
     if (!actorUser || actorUser.id === targetUser.id) return res.status(400).json({ error: 'actor must be another existing user' });
 
@@ -622,7 +672,7 @@ function devRouter() {
         notification = [...notifications.values()].find(n => n.commentId === comment.id);
       }
     } else {
-      return res.status(400).json({ error: 'action must be react | comment | follow' });
+      return res.status(400).json({ error: `action must be one of: react, comment, follow, ${Object.keys(extraActions).join(', ')}` });
     }
     res.json({ ok: true, actor: actorUser.displayName, notificationId: notification?.id ?? null });
   });
@@ -633,7 +683,13 @@ module.exports = {
   registerSocialRoutes,
   devRouter,
   serializeMe,
+  serializeProfile,
+  userSummary,
+  notify,
+  excerpt,
+  pick,
   follow,
+  unfollow,
   react,
   addComment,
   createPost,

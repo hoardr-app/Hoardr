@@ -26,55 +26,19 @@ const reactions = new Map(); // `${postId}|${userId}` -> { postId, userId, type,
 // notificationId -> { id, userId, type, actorId, postId, commentId, reaction, preview, link, readAt, createdAt }
 const notifications = new Map();
 const devices = new Map(); // FCM token -> { userId, platform, createdAt }
-// Completed trades until Phase C models them: { id, userIds: [a, b], gave: { [userId]: [{ title }] }, completedAt }
+// Completed trades from before the trade model existed (seed only):
+// { id, userIds: [a, b], gave: { [userId]: [{ title }] }, completedAt }
 const tradeHistory = [];
 
-const catalogByBarcode = new Map([
-  [
-    '0045496590741',
-    {
-      id: 'cat_zelda_totk',
-      source: 'igdb',
-      name: 'The Legend of Zelda: Tears of the Kingdom',
-      imageUrl: null,
-      estimatedValue: 45,
-      metadata: { platform: 'Nintendo Switch' },
-    },
-  ],
-  [
-    '5702017415498',
-    {
-      id: 'cat_lego_xwing',
-      source: 'bricklink',
-      name: 'LEGO Star Wars X-Wing Starfighter',
-      imageUrl: null,
-      estimatedValue: 85,
-      metadata: { pieceCount: 731, setNumber: '75355' },
-    },
-  ],
-  [
-    '0820650850813',
-    {
-      id: 'cat_pkmn_obsidian_etb',
-      source: 'tcg',
-      name: 'Pokémon TCG: Obsidian Flames Elite Trainer Box',
-      imageUrl: null,
-      estimatedValue: 62.5,
-      metadata: { set: 'Obsidian Flames', productType: 'Elite Trainer Box' },
-    },
-  ],
-  [
-    '0045557340018',
-    {
-      id: 'cat_funko_vader',
-      source: 'upc',
-      name: 'Funko Pop! Star Wars: Darth Vader #01',
-      imageUrl: null,
-      estimatedValue: null,
-      metadata: { brand: 'Funko' },
-    },
-  ],
-]);
+// ---- trading (Phase C) — shapes documented in trading.js ----
+const wishlist = new Map(); // entryId -> { id, userId, catalogItemId, title, priority, notes, createdAt }
+const trades = new Map(); // tradeId -> see trading.js
+const tradeRatings = []; // { tradeId, raterId, rateeId, score, comment, createdAt }
+const matchNotified = new Set(); // `${wishlistEntryId}|${itemId}` — match_found is sent once per pair
+const reports = new Map(); // reportId -> { id, reporterId, targetType, targetId, reason, details, status, createdAt }
+const blocks = []; // { blockerId, blockedId, createdAt }
+
+const { catalogItems, catalogByBarcode } = require('./catalogSeed');
 
 function seedUser(email, password, displayName, extra = {}) {
   const id = `user_${nanoid(8)}`;
@@ -114,6 +78,7 @@ function seedItem(collectionId, overrides) {
     estimatedValue: null,
     isOpenToTrade: false,
     tags: [], // [{ categoryId, valueId }]
+    activeTradeId: null, // set while the item is part of an accepted, unfinished trade (locked)
     photos: [], // { id, key, moderationStatus } — serialized with a URL by the server
     createdAt: new Date().toISOString(),
     ...overrides,
@@ -197,6 +162,13 @@ module.exports = {
   notifications,
   devices,
   tradeHistory,
+  wishlist,
+  trades,
+  tradeRatings,
+  matchNotified,
+  reports,
+  blocks,
+  catalogItems,
   catalogByBarcode,
   seedUser,
   seedCollection,
