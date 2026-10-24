@@ -102,3 +102,18 @@ describe('tradeSituation says where things stand and what is next', () => {
     expect(tradeSituation({ ...base, ...fields } as Parameters<typeof tradeSituation>[0])).toBe(sentence);
   });
 });
+
+test('a trade moving to accepted, completed or cancelled refreshes your collections (items lock, unlock or leave)', () => {
+  const queryClient = seededClient();
+  for (const key of [['collections'], ['items', 'i1'], ['tradeable', 'me'], ['matches']]) queryClient.setQueryData(key, []);
+  const invalidated = (key: unknown[]) => queryClient.getQueryState(key)?.isInvalidated;
+
+  onTradeChanged(queryClient, trade('t1', { turn: 'partner' })); // still proposed
+  expect(invalidated(['items', 'i1'])).toBe(false);
+
+  onTradeChanged(queryClient, trade('t1', { status: 'accepted', turn: null }));
+  expect(invalidated(['collections'])).toBe(true);
+  expect(invalidated(['items', 'i1'])).toBe(true);
+  expect(invalidated(['tradeable', 'me'])).toBe(true);
+  expect(invalidated(['matches'])).toBe(true);
+});

@@ -3,7 +3,7 @@ import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useTranslation } from 'react-i18next';
-import { Avatar, Button, ErrorState, Skeleton, Text } from '@shared/components';
+import { Avatar, Button, ErrorState, Skeleton, StarRating, Text } from '@shared/components';
 import { useTheme } from '@shared/theme/ThemeProvider';
 import { apiErrorMessage } from '@shared/api/errors';
 import type { RootStackParamList } from '@app/navigation/RootNavigator';
@@ -99,6 +99,13 @@ export function ProfileView({ userId, action, children, footer }: Props) {
               {data.bio}
             </Text>
           ) : null}
+          {/* Trust before trading: how others rated them, and how much they've traded. */}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm }}>
+            <StarRating value={data.ratingAverage} count={data.ratingCount} />
+            <Text variant="caption" color="secondary">
+              {t('header.trades', { count: data.completedTradeCount })}
+            </Text>
+          </View>
           <View style={{ flexDirection: 'row', gap: theme.spacing.lg }}>
             <Stat value={data.postCount} label={t('header.postsLabel')} a11y={t('header.posts', { count: data.postCount })} />
             <Stat

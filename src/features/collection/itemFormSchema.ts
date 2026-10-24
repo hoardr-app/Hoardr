@@ -53,6 +53,7 @@ export function formValuesFromItem(item: Item): ItemFormValues {
 export function formValuesFromPrefill(prefill: ItemPrefill | undefined): Partial<ItemFormValues> {
   return {
     title: prefill?.title ?? '',
+    conditionGrade: prefill?.conditionGrade ?? undefined,
     estimatedValue: prefill?.estimatedValue != null ? String(prefill.estimatedValue) : '',
     notes: '',
     isOpenToTrade: false,

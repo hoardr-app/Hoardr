@@ -174,3 +174,16 @@ test('no trade offers to someone you blocked', async () => {
   expect(await findByText('Mira K.')).toBeTruthy();
   expect(queryByRole('button', { name: 'Propose a trade to Mira K.' })).toBeNull();
 });
+
+test('shows how others rated them, and the rating on each past trade', async () => {
+  mockProfileRoutes({
+    'GET /users/{id}': { body: mira({ ratingAverage: 4.5, ratingCount: 2, completedTradeCount: 3 }) },
+    'GET /users/{id}/trades': { body: { data: [{ ...trade, rating: { score: 5, comment: 'Great packing!', createdAt: '2026-10-02T00:00:00Z' } }], nextCursor: null } },
+  });
+  const { findByLabelText, getByText, findByRole } = await renderScreen();
+
+  expect(await findByLabelText('Rated 4.5 out of 5 from 2 ratings')).toBeTruthy();
+  expect(getByText('3 trades')).toBeTruthy();
+  expect(await findByRole('button', { name: /Demo Collector rated it 5 out of 5\.$/ })).toBeTruthy();
+  expect(getByText('“Great packing!”')).toBeTruthy();
+});

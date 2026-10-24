@@ -3,6 +3,7 @@ import { apiClient } from '@shared/api/client';
 import type { components } from '@shared/api/generated/schema';
 import { isPages, updateInPages, useCursorQuery } from '@shared/api/pagination';
 import { NOT_PERSISTED } from '@shared/api/queryClient';
+import { usePhotoUpload } from '@shared/api/upload';
 
 export type Trade = components['schemas']['Trade'];
 export type TradeItem = components['schemas']['TradeItem'];
@@ -48,9 +49,24 @@ export function patchTrade(queryClient: QueryClient, tradeId: string, update: (t
  * another box, and the badge count may change.
  */
 export function onTradeChanged(queryClient: QueryClient, trade: Trade) {
+  const before = queryClient.getQueryData<Trade>(tradeKeys.trade(trade.id))?.status;
   queryClient.setQueryData(tradeKeys.trade(trade.id), trade);
   updateInPages<Trade>(queryClient, tradeKeys.all, trade.id, () => trade);
   void queryClient.invalidateQueries({ queryKey: tradeKeys.all });
+  refreshItemsIfStatusMoved(queryClient, before, trade.status);
+}
+
+/**
+ * Accepting locks the items on both sides, cancelling unlocks them, and
+ * completing removes what each side gave from their collection — all on the
+ * server. When a trade gets there (by your action or, seen on refetch, your
+ * partner's), refetch your collections and everything derived from them.
+ */
+function refreshItemsIfStatusMoved(queryClient: QueryClient, before: TradeStatus | undefined, after: TradeStatus) {
+  if (before === after || !['accepted', 'completed', 'cancelled'].includes(after)) return;
+  for (const queryKey of [['collections'], ['items'], tradeKeys.myTradeable, ['matches']]) {
+    void queryClient.invalidateQueries({ queryKey });
+  }
 }
 
 export function useTrades(box: TradeBox) {
@@ -73,6 +89,7 @@ export function useTrade(tradeId: string) {
       if (error) throw error;
       // The lists' copies may be older (the partner may have answered since).
       updateInPages<Trade>(queryClient, tradeKeys.all, tradeId, () => data);
+      refreshItemsIfStatusMoved(queryClient, queryClient.getQueryData<Trade>(tradeKeys.trade(tradeId))?.status, data.status);
       return data;
     },
     placeholderData: () => findCachedTrade(queryClient, tradeId),
@@ -192,6 +209,52 @@ export function useDeclineTrade(tradeId: string) {
 
 export function useWithdrawTrade(tradeId: string) {
   return useTradeAction(tradeId, async () => throwIfError(await apiClient.POST('/trades/{tradeId}/withdraw', { params: { path: { tradeId } } })));
+}
+
+export function useCancelTrade(tradeId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    networkMode: 'always',
+    mutationFn: async (reason: string) =>
+      throwIfError(await apiClient.POST('/trades/{tradeId}/cancel', { params: { path: { tradeId } }, body: { reason: reason.trim() } })),
+    onSuccess: trade => onTradeChanged(queryClient, trade),
+  });
+}
+
+export function useRateTrade(tradeId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    networkMode: 'always',
+    mutationFn: async ({ score, comment }: { score: number; comment: string }) =>
+      throwIfError(
+        await apiClient.POST('/trades/{tradeId}/rating', { params: { path: { tradeId } }, body: { score, comment: comment.trim() || null } }),
+      ),
+    onSuccess: trade => {
+      onTradeChanged(queryClient, trade);
+      // Your rating shows on the partner's profile.
+      void queryClient.invalidateQueries({ queryKey: ['users', trade.partner.id] });
+    },
+  });
+}
+
+/**
+ * "I received their items": upload the proof photo (same pipeline as item
+ * photos), then confirm with it. `mutate(localPath)` starts it.
+ */
+export function useConfirmReceived(tradeId: string, onConfirmed?: (trade: Trade) => void) {
+  const queryClient = useQueryClient();
+  return usePhotoUpload<Trade>({
+    requestTicket: async () =>
+      throwIfError(
+        await apiClient.POST('/trades/{tradeId}/proof-photos/upload-url', { params: { path: { tradeId } }, body: { contentType: 'image/jpeg' } }),
+      ),
+    finish: async photoKey =>
+      throwIfError(await apiClient.POST('/trades/{tradeId}/confirm-received', { params: { path: { tradeId } }, body: { photoKey } })),
+    onSuccess: trade => {
+      onTradeChanged(queryClient, trade);
+      onConfirmed?.(trade);
+    },
+  });
 }
 
 /** What a version changed compared with the one before it, per side. */

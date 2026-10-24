@@ -234,7 +234,18 @@ export function ItemDetailScreen({ navigation, route }: Props) {
 
         <ShareFindButton itemId={itemId} collectionId={data.collectionId} onPress={() => navigation.navigate('PostComposer', { itemId })} />
         {deleteItem.isError ? <Text color="danger">{apiErrorMessage(deleteItem.error)}</Text> : null}
-        <Button label={t('detail.deleteItem')} variant="danger" loading={deleteItem.isPending} onPress={confirmDelete} />
+        {data.activeTradeId ? (
+          <Text variant="caption" color="secondary">
+            {t('detail.deleteLocked')}
+          </Text>
+        ) : null}
+        <Button
+          label={t('detail.deleteItem')}
+          variant="danger"
+          loading={deleteItem.isPending}
+          disabled={!!data.activeTradeId}
+          onPress={confirmDelete}
+        />
       </View>
     </ScrollView>
   );

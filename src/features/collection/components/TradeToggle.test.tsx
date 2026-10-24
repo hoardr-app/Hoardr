@@ -72,6 +72,9 @@ test('an item locked by an accepted trade says so and links to the trade', async
   expect(getByText('It’s part of an accepted trade, so it stays on offer until that trade is finished or cancelled.')).toBeTruthy();
   await fireEvent.press(getByRole('button', { name: 'Open the trade' }));
   expect(navigation.navigate).toHaveBeenCalledWith('TradeDetail', { tradeId: 't9' });
+  // Nor can it be deleted.
+  expect(getByRole('button', { name: 'Delete item' }).props.accessibilityState).toMatchObject({ disabled: true });
+  expect(getByText('It’s part of an accepted trade, so it can’t be deleted until that trade is finished or cancelled.')).toBeTruthy();
   expect(calls.some(c => c.method === 'PATCH')).toBe(false);
 });
 

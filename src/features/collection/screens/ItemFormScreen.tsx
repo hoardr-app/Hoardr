@@ -22,12 +22,16 @@ import { TagsField } from '../components/TagsField';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ItemForm'>;
 
-/** What the collection allows: condition required (physical), "open to trade" offered (tradeable). */
-type ItemRules = { requireCondition: boolean; tradeable: boolean };
+/**
+ * What the collection allows: condition required (physical), "open to trade"
+ * offered (tradeable). `lockedInTrade`: the item is part of an accepted trade,
+ * so it can't be moved or taken off trade (the server would refuse).
+ */
+type ItemRules = { requireCondition: boolean; tradeable: boolean; lockedInTrade?: boolean };
 
-function rulesFor(collection: Pick<Collection, 'itemKind' | 'isTradeable'> | undefined): ItemRules {
+function rulesFor(collection: Pick<Collection, 'itemKind' | 'isTradeable'> | undefined, lockedInTrade = false): ItemRules {
   // Until the collection is known, assume the strictest form (it's usually already cached).
-  return { requireCondition: collection?.itemKind !== 'digital', tradeable: collection?.isTradeable ?? true };
+  return { requireCondition: collection?.itemKind !== 'digital', tradeable: collection?.isTradeable ?? true, lockedInTrade };
 }
 
 export function ItemFormScreen({ navigation, route }: Props) {
@@ -138,13 +142,14 @@ function EditItem({
   const moved = currentCollectionId !== item.data.collectionId;
   const otherCollections = collections.data ?? [];
   // Rules follow the collection the item will be in after saving.
-  const rules = rulesFor(otherCollections.find(c => c.id === currentCollectionId));
+  const locked = !!item.data.activeTradeId;
+  const rules = rulesFor(otherCollections.find(c => c.id === currentCollectionId), locked);
 
   return (
     <ItemForm
       defaultValues={formValuesFromItem(item.data)}
       header={
-        otherCollections.length > 1 ? (
+        otherCollections.length > 1 && !locked ? (
           <View style={{ gap: theme.spacing.xs }}>
             <Text variant="caption" color="secondary">
               {t('form.collection')}
@@ -318,11 +323,12 @@ function ItemForm({ defaultValues, prefill, header, rules, tagsCollectionId, onM
             <View style={{ flex: 1, gap: theme.spacing.xxs }}>
               <Text>{t('openToTrade')}</Text>
               <Text variant="caption" color="secondary">
-                {t('form.openToTradeHint')}
+                {rules.lockedInTrade ? t('form.lockedInTrade') : t('form.openToTradeHint')}
               </Text>
             </View>
             <Switch
               accessibilityLabel={t('openToTrade')}
+              disabled={rules.lockedInTrade}
               value={field.value}
               onValueChange={field.onChange}
               trackColor={{ true: theme.colors.brand, false: theme.colors.border }}

@@ -10,6 +10,7 @@ import { formatDate } from '@shared/utils/format';
 import type { RootStackParamList } from '@app/navigation/RootNavigator';
 import { tradeErrorCode, useAcceptTrade, useDeclineTrade, useTrade, useWithdrawTrade, type Trade, type TradeItem } from '../api';
 import { tradeSituation } from '../status';
+import { CompletedSection, HandoverSection } from '../components/TradeProgress';
 import { TradeStatusBadge } from '../components/TradeStatusBadge';
 import { TradeTerms, type TradeSide } from '../components/TradeTerms';
 import { VersionHistory } from '../components/VersionHistory';
@@ -127,9 +128,10 @@ function OfferActions({ trade, onCounter }: { trade: Trade; onCounter: () => voi
 }
 
 /**
- * One trade: who with, where it stands and what happens next, the current
- * terms, what you can do now, and how the terms got here. (Confirming
- * receipt, cancelling and rating come with C7.)
+ * One trade, from offer to ratings: who with, where it stands and what
+ * happens next, the current terms, what you can do now (answer the offer;
+ * once accepted, confirm receipt with a photo or call it off; once complete,
+ * add what you received and rate), and how the terms got here.
  */
 export function TradeDetailScreen({ navigation, route }: Props) {
   const theme = useTheme();
@@ -190,6 +192,22 @@ export function TradeDetailScreen({ navigation, route }: Props) {
             onPressItem={openItem}
           />
           <OfferActions trade={data} onCounter={() => navigation.navigate('TradeComposer', { tradeId: data.id })} />
+          {data.status === 'accepted' ? (
+            <HandoverSection trade={data} onConfirm={() => navigation.navigate('TradeProofCapture', { tradeId: data.id })} />
+          ) : null}
+          {data.status === 'completed' ? (
+            <CompletedSection
+              trade={data}
+              onAddItem={(collectionId, item) =>
+                navigation.navigate('ItemForm', {
+                  collectionId,
+                  prefill: { title: item.title, conditionGrade: item.conditionGrade, estimatedValue: item.estimatedValue },
+                })
+              }
+              onNewCollection={() => navigation.navigate('CollectionForm')}
+              onRate={() => navigation.navigate('RateTrade', { tradeId: data.id })}
+            />
+          ) : null}
           <VersionHistory versions={data.versions} partnerName={data.partner.displayName} open={open} />
         </>
       )}

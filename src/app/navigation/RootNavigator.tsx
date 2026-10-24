@@ -23,6 +23,8 @@ import { InAppBanner } from '@features/notifications/banner';
 import { TradeDetailScreen } from '@features/trades/screens/TradeDetailScreen';
 import { TradeListScreen } from '@features/trades/screens/TradeListScreen';
 import { TradeComposerScreen } from '@features/trades/screens/TradeComposerScreen';
+import { TradeProofCaptureScreen } from '@features/trades/screens/TradeProofCaptureScreen';
+import { RateTradeScreen } from '@features/trades/screens/RateTradeScreen';
 import { WantFormScreen, type WantPrefill } from '@features/wishlist/screens/WantFormScreen';
 import type { FollowListKind } from '@features/profile/api';
 import { AvatarCaptureScreen } from '@features/profile/screens/AvatarCaptureScreen';
@@ -72,6 +74,9 @@ export type RootStackParamList = {
   TradeList: undefined;
   /** A new offer to `partnerId` (optionally with items pre-selected), or a counteroffer to `tradeId`. */
   TradeComposer: { partnerId: string; youGive?: string[]; youGet?: string[] } | { tradeId: string };
+  /** "I received their items": the proof photo. */
+  TradeProofCapture: { tradeId: string };
+  RateTrade: { tradeId: string };
   /** Edit a want, or add one (optionally with what the barcode scanner found). */
   WantForm: { entryId: string } | { prefill?: WantPrefill } | undefined;
 };
@@ -137,6 +142,7 @@ export function RootNavigator() {
               <Stack.Screen name="TradeDetail" component={TradeDetailScreen} options={{ title: t('trades:detail.title') }} />
               <Stack.Screen name="TradeList" component={TradeListScreen} options={{ title: t('trades:tradeList.title') }} />
               <Stack.Screen name="TradeComposer" component={TradeComposerScreen} options={{ title: t('trades:composer.proposeTitle'), presentation: 'modal' }} />
+              <Stack.Screen name="RateTrade" component={RateTradeScreen} options={{ title: t('trades:rate.title') }} />
               <Stack.Screen name="WantForm" component={WantFormScreen} options={{ title: t('wishlist:form.addTitle') }} />
             </Stack.Group>
             <Stack.Group screenOptions={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }}>
@@ -144,6 +150,7 @@ export function RootNavigator() {
               <Stack.Screen name="PhotoCapture" component={PhotoCaptureScreen} />
               <Stack.Screen name="AvatarCapture" component={AvatarCaptureScreen} />
               <Stack.Screen name="PostPhotoCapture" component={PostPhotoCaptureScreen} />
+              <Stack.Screen name="TradeProofCapture" component={TradeProofCaptureScreen} />
             </Stack.Group>
           </>
         ) : (

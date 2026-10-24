@@ -177,3 +177,123 @@ test('a trade you are not part of (or that does not exist) says so', async () =>
 
   expect(await findByText('This trade isn’t available.')).toBeTruthy();
 });
+
+describe('after accepting', () => {
+  const confirmedAt = '2026-10-23T10:00:00Z';
+  const accepted = (extra: Partial<Trade> = {}) =>
+    trade('t1', {
+      status: 'accepted',
+      turn: null,
+      needsYou: true,
+      expiresAt: null,
+      allowedActions: ['confirm_received', 'cancel'],
+      confirmations: { you: null, partner: { confirmedAt, photoUrl: 'https://cdn/proof.jpg' } },
+      ...extra,
+    });
+
+  test('shows who has confirmed, with their proof photo; confirming opens the camera', async () => {
+    mockApi({ 'GET /trades/{id}': { body: accepted() } });
+    const { findByText, getByText, getByLabelText, getByRole } = await renderScreen();
+
+    expect(await findByText('Trade agreed! Once you’ve received Jonas P.’s items, confirm it with a photo of them.')).toBeTruthy();
+    expect(getByText('Not confirmed yet')).toBeTruthy();
+    expect(getByText('Jonas P. received your items')).toBeTruthy();
+    expect(getByLabelText('Jonas P.’s proof photo').props.source).toEqual({ uri: 'https://cdn/proof.jpg' });
+
+    await fireEvent.press(getByRole('button', { name: 'I received their items' }));
+    expect(navigation.navigate).toHaveBeenCalledWith('TradeProofCapture', { tradeId: 't1' });
+  });
+
+  test('a partner photo still in review says so', async () => {
+    mockApi({ 'GET /trades/{id}': { body: accepted({ confirmations: { you: null, partner: { confirmedAt, photoUrl: null } } }) } });
+    const { findByText } = await renderScreen();
+    expect(await findByText('Their photo is waiting for review.')).toBeTruthy();
+  });
+
+  test('cancelling needs a reason, which is sent', async () => {
+    const calls = mockApi({
+      'GET /trades/{id}': { body: accepted() },
+      'POST /trades/{id}/cancel': {
+        body: accepted({
+          status: 'cancelled',
+          needsYou: false,
+          allowedActions: [],
+          closedBy: 'you',
+          cancellation: { by: 'you', reason: 'Couldn’t meet up', cancelledAt: confirmedAt },
+        }),
+      },
+      'GET /trades': { body: { data: [], nextCursor: null } },
+      'GET /collections': { body: { data: [] } },
+      'GET /me/tradeable-items': { body: { data: [] } },
+      'GET /matches/suggested': { body: { data: [] } },
+    });
+    const { findByRole, getByRole, getByLabelText, findByText } = await renderScreen();
+
+    await fireEvent.press(await findByRole('button', { name: 'Cancel trade' }));
+    expect(getByRole('button', { name: 'Cancel the trade' }).props.accessibilityState).toMatchObject({ disabled: true });
+    await fireEvent.changeText(getByLabelText('Why are you cancelling?'), '  Couldn’t meet up ');
+    await fireEvent.press(getByRole('button', { name: 'Cancel the trade' }));
+
+    expect(await findByText('You cancelled this trade: “Couldn’t meet up”')).toBeTruthy();
+    expect(calls.find(c => c.method === 'POST')?.body).toEqual({ reason: 'Couldn’t meet up' });
+  });
+});
+
+describe('once completed', () => {
+  const completed = (extra: Partial<Trade> = {}) =>
+    trade('t1', {
+      status: 'completed',
+      turn: null,
+      needsYou: false,
+      expiresAt: null,
+      allowedActions: ['rate'],
+      ratings: { you: null, partner: { score: 5, comment: 'Smooth trade!', createdAt: '2026-10-23T10:00:00Z' } },
+      ...extra,
+    });
+  const collection = (id: string, name: string) => ({
+    id,
+    userId: 'u_demo',
+    name,
+    visibility: 'public',
+    isTradeable: true,
+    itemKind: 'physical',
+    itemCount: 0,
+    totalEstimatedValue: 0,
+    coverPhotoUrl: null,
+    createdAt: '2026-01-01T00:00:00Z',
+  });
+
+  test('what you received can be added to a collection, pre-filled', async () => {
+    mockApi({
+      'GET /trades/{id}': { body: completed() },
+      'GET /collections': { body: { data: [collection('c1', 'Pokémon Cards'), collection('c2', 'Trades')] } },
+    });
+    const { findByRole, getByRole } = await renderScreen();
+
+    await fireEvent.press(await findByRole('radio', { name: 'Trades' }));
+    await fireEvent.press(getByRole('button', { name: 'Add “Blastoise — Base Set 2/102”' }));
+    expect(navigation.navigate).toHaveBeenCalledWith('ItemForm', {
+      collectionId: 'c2',
+      prefill: { title: 'Blastoise — Base Set 2/102', conditionGrade: 'good', estimatedValue: 220 },
+    });
+  });
+
+  test('without a collection, it offers to create one', async () => {
+    mockApi({ 'GET /trades/{id}': { body: completed() }, 'GET /collections': { body: { data: [] } } });
+    const { findByRole } = await renderScreen();
+
+    await fireEvent.press(await findByRole('button', { name: 'New collection' }));
+    expect(navigation.navigate).toHaveBeenCalledWith('CollectionForm');
+  });
+
+  test('ratings both ways: rate yours, see theirs', async () => {
+    mockApi({ 'GET /trades/{id}': { body: completed() }, 'GET /collections': { body: { data: [] } } });
+    const { findByRole, getByText, getByLabelText } = await renderScreen();
+
+    await fireEvent.press(await findByRole('button', { name: 'Rate Jonas P.' }));
+    expect(navigation.navigate).toHaveBeenCalledWith('RateTrade', { tradeId: 't1' });
+    expect(getByText('Jonas P.’s rating of you')).toBeTruthy();
+    expect(getByLabelText('Rated 5.0 out of 5 from 1 rating')).toBeTruthy();
+    expect(getByText('“Smooth trade!”')).toBeTruthy();
+  });
+});
