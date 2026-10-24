@@ -1,7 +1,7 @@
 import { QueryClient } from '@tanstack/react-query';
 import type { Pages } from '@shared/api/pagination';
-import { findCachedTrade, onTradeChanged, patchTrade, sideValue, termsProblems, tradeKeys, type Trade } from './api';
-import { tradeStatus } from './status';
+import { findCachedTrade, onTradeChanged, patchTrade, sideValue, termsProblems, tradeKeys, versionChanges, type Trade } from './api';
+import { tradeSituation, tradeStatus } from './status';
 import { trade, tradeItem } from './testing';
 
 const pagesOf = (...trades: Trade[]): Pages<Trade> => ({ pages: [{ data: trades, nextCursor: null }], pageParams: [undefined] });
@@ -68,4 +68,37 @@ test.each([
   [{ status: 'cancelled', turn: null, needsYou: false, closedBy: 'you' }, 'You cancelled', 'danger'],
 ] as const)('tradeStatus(%j) is %s', (fields, label, tone) => {
   expect(tradeStatus(fields)).toEqual({ label, tone });
+});
+
+test('versionChanges says what a counteroffer added and removed on each side', () => {
+  const [a, b, c, d] = ['a', 'b', 'c', 'd'].map(id => tradeItem(id));
+  const v1 = trade('t').versions[0];
+  const before = { ...v1, youGive: [a, b], youGet: [c] };
+  const after = { ...v1, id: 'v2', youGive: [a], youGet: [c, d] };
+  expect(versionChanges(before, after)).toEqual({ give: { added: [], removed: [b] }, get: { added: [d], removed: [] } });
+});
+
+describe('tradeSituation says where things stand and what is next', () => {
+  const partner = { displayName: 'Jonas P.' };
+  const base = { partner, closedBy: null, closedReason: null, cancellation: null, confirmations: { you: null, partner: null }, turn: null } as const;
+
+  test.each([
+    [{ status: 'proposed', turn: 'you' }, 'Jonas P. is waiting for your answer: accept the offer, decline it, or make a counteroffer.'],
+    [{ status: 'proposed', turn: 'partner' }, 'Waiting for Jonas P. to answer.'],
+    [{ status: 'accepted' }, 'Trade agreed! Once you’ve received Jonas P.’s items, confirm it with a photo of them.'],
+    [
+      { status: 'accepted', confirmations: { you: { confirmedAt: '2026-10-01T00:00:00Z', photoUrl: null }, partner: null } },
+      'You’ve confirmed. Waiting for Jonas P. to confirm they received your items.',
+    ],
+    [{ status: 'declined', closedBy: 'partner' }, 'Jonas P. declined this offer.'],
+    [{ status: 'withdrawn', closedBy: 'you' }, 'You withdrew this offer.'],
+    [{ status: 'expired', closedReason: 'timed_out' }, 'Nobody answered within 14 days, so this offer expired.'],
+    [{ status: 'expired', closedReason: 'items_unavailable' }, 'Some of its items went into another trade, so this offer expired.'],
+    [
+      { status: 'cancelled', closedBy: 'partner', cancellation: { by: 'partner', reason: 'Lost in the post', cancelledAt: '2026-10-01T00:00:00Z' } },
+      'Jonas P. cancelled this trade: “Lost in the post”',
+    ],
+  ] as const)('%j', (fields, sentence) => {
+    expect(tradeSituation({ ...base, ...fields } as Parameters<typeof tradeSituation>[0])).toBe(sentence);
+  });
 });

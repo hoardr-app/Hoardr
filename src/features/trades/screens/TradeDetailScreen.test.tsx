@@ -1,29 +1,148 @@
 import React from 'react';
-import { fireEvent } from '@testing-library/react-native';
+import { Alert } from 'react-native';
+import { fireEvent, waitFor } from '@testing-library/react-native';
 import { mockApi } from '@shared/testing/mockApi';
 import { renderWithProviders } from '@shared/testing/render';
+import type { Trade } from '../api';
 import { trade, tradeItem } from '../testing';
 import { TradeDetailScreen } from './TradeDetailScreen';
 
-const navigation = { push: jest.fn(), setOptions: jest.fn(), goBack: jest.fn() };
+const navigation = { push: jest.fn(), navigate: jest.fn(), setOptions: jest.fn(), goBack: jest.fn() };
 
 function renderScreen() {
   return renderWithProviders(<TradeDetailScreen navigation={navigation as never} route={{ key: 'k', name: 'TradeDetail', params: { tradeId: 't1' } }} />);
 }
 
-beforeEach(() => navigation.push.mockClear());
+// Press whichever button the confirmation dialog offers besides "Keep it".
+function confirmAlerts() {
+  return jest.spyOn(Alert, 'alert').mockImplementation((_title, _message, buttons) => {
+    buttons?.find(b => b.style !== 'cancel')?.onPress?.();
+  });
+}
 
-test('shows who the trade is with, whose turn it is, the latest message and the terms', async () => {
-  mockApi({ 'GET /trades/{id}': { body: trade('t1') } });
+beforeEach(() => Object.values(navigation).forEach(fn => fn.mockClear()));
+afterEach(() => jest.restoreAllMocks());
+
+const charizard = tradeItem('i_charizard', { title: 'Charizard — Base Set 4/102', estimatedValue: 350 });
+const blastoise = tradeItem('i_blastoise', { title: 'Blastoise — Base Set 2/102', estimatedValue: 220 });
+const pikachu = tradeItem('i_pikachu', { title: 'Pikachu — Base Set 58/102', estimatedValue: 3 });
+
+/** Jonas offered Blastoise for Charizard; you countered without the Pikachu; he asked for it again. Your turn. */
+function threeVersions(extra: Partial<Trade> = {}): Trade {
+  const v = (id: string, number: number, by: 'you' | 'partner', youGive: (typeof charizard)[], message: string) => ({
+    id,
+    number,
+    by,
+    youGive,
+    youGet: [blastoise],
+    message,
+    createdAt: `2026-10-2${number}T10:00:00Z`,
+  });
+  return trade('t1', {
+    youGive: [charizard, pikachu],
+    versions: [
+      v('v1', 1, 'partner', [charizard, pikachu], 'Blastoise for your Charizard and Pikachu?'),
+      v('v2', 2, 'you', [charizard], 'Just the Charizard.'),
+      v('v3', 3, 'partner', [charizard, pikachu], 'Throw in the Pikachu and it’s a deal?'),
+    ],
+    currentVersionId: 'v3',
+    ...extra,
+  });
+}
+
+test('shows who, where it stands, the latest message, the terms and how they got here', async () => {
+  mockApi({ 'GET /trades/{id}': { body: threeVersions() } });
   const { findByText, getByText, getByLabelText, getByRole } = await renderScreen();
 
   expect(await findByText('Trade with Jonas P.')).toBeTruthy();
   expect(getByLabelText('Rated 4.5 out of 5 from 2 ratings')).toBeTruthy();
   expect(getByText('Your turn')).toBeTruthy();
+  expect(getByText('Jonas P. is waiting for your answer: accept the offer, decline it, or make a counteroffer.')).toBeTruthy();
   expect(getByText('Jonas P. wrote:')).toBeTruthy();
-  expect(getByText('Blastoise for your Charizard?')).toBeTruthy();
-  expect(getByRole('header', { name: 'You give to Jonas P., 1 item' })).toBeTruthy();
-  expect(getByRole('header', { name: 'You get from Jonas P., 1 item' })).toBeTruthy();
+  expect(getByRole('header', { name: 'You give to Jonas P., 2 items' })).toBeTruthy();
+
+  // History, newest first: each counter says what it changed.
+  expect(getByText('Jonas P. countered')).toBeTruthy();
+  expect(getByText('Current terms')).toBeTruthy();
+  expect(getByText('Added to what you give: Pikachu — Base Set 58/102')).toBeTruthy();
+  expect(getByText('You countered')).toBeTruthy();
+  expect(getByText('Removed from what you give: Pikachu — Base Set 58/102')).toBeTruthy();
+  expect(getByText('Jonas P. made an offer')).toBeTruthy();
+  expect(getByText('You give: Charizard — Base Set 4/102, Pikachu — Base Set 58/102 · You get: Blastoise — Base Set 2/102')).toBeTruthy();
+  expect(getByText('“Just the Charizard.”')).toBeTruthy();
+});
+
+test('accepting restates the terms and sends the version that was on screen', async () => {
+  const alert = confirmAlerts();
+  const calls = mockApi({
+    'GET /trades/{id}': { body: threeVersions() },
+    'POST /trades/{id}/accept': { body: threeVersions({ status: 'accepted', turn: null, needsYou: true, allowedActions: ['confirm_received', 'cancel'] }) },
+    'GET /trades': { body: { data: [], nextCursor: null } },
+  });
+  const { findByRole, findByText, queryByRole } = await renderScreen();
+
+  await fireEvent.press(await findByRole('button', { name: 'Accept' }));
+  expect(alert).toHaveBeenCalledWith(
+    'Accept this trade?',
+    'You give: Charizard — Base Set 4/102, Pikachu — Base Set 58/102\nYou get: Blastoise — Base Set 2/102\n\nThe items on both sides are then reserved for this trade until it’s done or cancelled.',
+    expect.any(Array),
+  );
+  await waitFor(() => expect(calls.find(c => c.method === 'POST')).toMatchObject({ path: '/trades/t1/accept', body: { versionId: 'v3' } }));
+  expect(await findByText('Trade agreed! Once you’ve received Jonas P.’s items, confirm it with a photo of them.')).toBeTruthy();
+  expect(queryByRole('button', { name: 'Accept' })).toBeNull();
+});
+
+test('if the terms changed meanwhile, accepting refuses and shows the new terms', async () => {
+  confirmAlerts();
+  let current = threeVersions();
+  const calls = mockApi({
+    'GET /trades/{id}': () => ({ body: current }),
+    'POST /trades/{id}/accept': () => {
+      // Jonas withdrew the Pikachu request in the meantime.
+      current = threeVersions({ youGive: [charizard], currentVersionId: 'v4' });
+      return { status: 409, body: { error: { code: 'offer_changed', message: 'The terms changed', details: { currentVersionId: 'v4' } } } };
+    },
+  });
+  const { findByRole, findByText } = await renderScreen();
+
+  await fireEvent.press(await findByRole('button', { name: 'Accept' }));
+  expect(await findByText('The terms changed since you looked — they’re updated below. Review them again.')).toBeTruthy();
+  expect(await findByRole('header', { name: 'You give to Jonas P., 1 item' })).toBeTruthy();
+  expect(calls.filter(c => c.method === 'GET').length).toBeGreaterThan(1);
+});
+
+test('counter opens the composer; decline asks first', async () => {
+  confirmAlerts();
+  const calls = mockApi({
+    'GET /trades/{id}': { body: threeVersions() },
+    'POST /trades/{id}/decline': { body: threeVersions({ status: 'declined', turn: null, needsYou: false, closedBy: 'you', allowedActions: [] }) },
+    'GET /trades': { body: { data: [], nextCursor: null } },
+  });
+  const { findByRole, getByRole, findByText } = await renderScreen();
+
+  await fireEvent.press(await findByRole('button', { name: 'Counter' }));
+  expect(navigation.navigate).toHaveBeenCalledWith('TradeComposer', { tradeId: 't1' });
+
+  await fireEvent.press(getByRole('button', { name: 'Decline' }));
+  expect(await findByText('You declined this offer.')).toBeTruthy();
+  expect(calls.some(c => c.method === 'POST' && c.path === '/trades/t1/decline')).toBe(true);
+});
+
+test('waiting on the partner, your own offer can be withdrawn', async () => {
+  confirmAlerts();
+  const waiting = threeVersions({ turn: 'partner', needsYou: false, allowedActions: ['withdraw'] });
+  const calls = mockApi({
+    'GET /trades/{id}': { body: waiting },
+    'POST /trades/{id}/withdraw': { body: { ...waiting, status: 'withdrawn', turn: null, closedBy: 'you', allowedActions: [] } },
+    'GET /trades': { body: { data: [], nextCursor: null } },
+  });
+  const { findByText, getByRole, queryByRole } = await renderScreen();
+
+  expect(await findByText('Waiting for Jonas P. to answer.')).toBeTruthy();
+  expect(queryByRole('button', { name: 'Accept' })).toBeNull();
+  await fireEvent.press(getByRole('button', { name: 'Withdraw offer' }));
+  expect(await findByText('You withdrew this offer.')).toBeTruthy();
+  expect(calls.some(c => c.path === '/trades/t1/withdraw')).toBe(true);
 });
 
 test('items open as yours or theirs while the trade is open', async () => {
@@ -45,10 +164,11 @@ test('an open offer flags items that can no longer be traded; a closed trade doe
   expect(await findByText('No longer available')).toBeTruthy();
   await unmount();
 
-  mockApi({ 'GET /trades/{id}': { body: trade('t1', { status: 'completed', turn: null, needsYou: false, expiresAt: null }) } });
+  mockApi({ 'GET /trades/{id}': { body: trade('t1', { status: 'completed', turn: null, needsYou: false, expiresAt: null, allowedActions: [] }) } });
   const second = await renderScreen();
-  expect(await second.findByText('Completed')).toBeTruthy();
+  expect(await second.findByText('Trade complete — both sides confirmed.')).toBeTruthy();
   expect(second.queryByRole('button', { name: /Charizard/ })).toBeNull();
+  expect(second.queryByText('Current terms')).toBeNull();
 });
 
 test('a trade you are not part of (or that does not exist) says so', async () => {

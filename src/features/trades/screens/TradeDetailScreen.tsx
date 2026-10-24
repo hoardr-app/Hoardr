@@ -1,19 +1,23 @@
 import React from 'react';
-import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { Alert, Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useTranslation } from 'react-i18next';
-import { Avatar, Card, ErrorState, Skeleton, StarRating, Text } from '@shared/components';
+import { Avatar, Button, Card, ErrorState, Skeleton, StarRating, Text } from '@shared/components';
 import { useTheme } from '@shared/theme/ThemeProvider';
 import { apiErrorMessage } from '@shared/api/errors';
+import { useIsOnline } from '@shared/offline/network';
 import { formatDate } from '@shared/utils/format';
 import type { RootStackParamList } from '@app/navigation/RootNavigator';
-import { useTrade, type Trade, type TradeItem } from '../api';
+import { tradeErrorCode, useAcceptTrade, useDeclineTrade, useTrade, useWithdrawTrade, type Trade, type TradeItem } from '../api';
+import { tradeSituation } from '../status';
 import { TradeStatusBadge } from '../components/TradeStatusBadge';
 import { TradeTerms, type TradeSide } from '../components/TradeTerms';
+import { VersionHistory } from '../components/VersionHistory';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'TradeDetail'>;
 
-const isNotFound = (error: unknown) => (error as { error?: { code?: string } } | null)?.error?.code === 'not_found';
+const isNotFound = (error: unknown) => tradeErrorCode(error) === 'not_found';
+const titles = (items: TradeItem[]) => items.map(i => i.title).join(', ');
 
 function PartnerHeader({ trade, onOpen }: { trade: Trade; onOpen: () => void }) {
   const theme = useTheme();
@@ -60,9 +64,72 @@ function TradeSkeleton({ label }: { label: string }) {
 }
 
 /**
- * One trade: who with, where it stands and its current terms. (Read-only for
- * now — the version history and the accept / counter / decline / confirm
- * actions come with the rest of the trade flow.)
+ * What the user can do with the offer right now — exactly the server's
+ * allowedActions. Accepting restates the terms first and names the version
+ * that was on screen, so the terms can't change under the user's thumb.
+ */
+function OfferActions({ trade, onCounter }: { trade: Trade; onCounter: () => void }) {
+  const theme = useTheme();
+  const { t } = useTranslation(['trades', 'common']);
+  const online = useIsOnline();
+  const accept = useAcceptTrade(trade.id, trade.currentVersionId);
+  const decline = useDeclineTrade(trade.id);
+  const withdraw = useWithdrawTrade(trade.id);
+  const allowed = trade.allowedActions;
+  const name = trade.partner.displayName;
+  const busy = accept.isPending || decline.isPending || withdraw.isPending;
+
+  const guard = (action: () => void) => () => (online ? action() : Alert.alert(t('actions.offline')));
+  const confirmAccept = guard(() =>
+    Alert.alert(t('actions.acceptTitle'), t('actions.acceptBody', { give: titles(trade.youGive), get: titles(trade.youGet) }), [
+      { text: t('actions.keep'), style: 'cancel' },
+      { text: t('actions.accept'), onPress: () => accept.mutate() },
+    ]),
+  );
+  const confirmDecline = guard(() =>
+    Alert.alert(t('actions.declineTitle'), t('actions.declineBody', { name }), [
+      { text: t('actions.keep'), style: 'cancel' },
+      { text: t('actions.decline'), style: 'destructive', onPress: () => decline.mutate() },
+    ]),
+  );
+  const confirmWithdraw = guard(() =>
+    Alert.alert(t('actions.withdrawTitle'), t('actions.withdrawBody', { name }), [
+      { text: t('actions.keep'), style: 'cancel' },
+      { text: t('actions.withdraw'), style: 'destructive', onPress: () => withdraw.mutate() },
+    ]),
+  );
+
+  const error = accept.error ?? decline.error ?? withdraw.error;
+  const code = tradeErrorCode(error);
+  const message =
+    code === 'offer_changed' ? t('actions.offerChanged') : code === 'item_unavailable' ? t('actions.itemUnavailable') : error ? apiErrorMessage(error) : null;
+
+  if (!allowed.some(a => a === 'accept' || a === 'counter' || a === 'decline' || a === 'withdraw')) {
+    return null;
+  }
+  return (
+    <View style={{ gap: theme.spacing.sm }}>
+      {message ? (
+        <Text color="danger" accessibilityRole="alert">
+          {message}
+        </Text>
+      ) : null}
+      {allowed.includes('accept') ? <Button label={t('actions.accept')} loading={accept.isPending} disabled={busy} onPress={confirmAccept} /> : null}
+      {allowed.includes('counter') ? <Button label={t('actions.counter')} variant="secondary" disabled={busy} onPress={onCounter} /> : null}
+      {allowed.includes('decline') ? (
+        <Button label={t('actions.decline')} variant="danger" loading={decline.isPending} disabled={busy} onPress={confirmDecline} />
+      ) : null}
+      {allowed.includes('withdraw') ? (
+        <Button label={t('actions.withdraw')} variant="danger" loading={withdraw.isPending} disabled={busy} onPress={confirmWithdraw} />
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * One trade: who with, where it stands and what happens next, the current
+ * terms, what you can do now, and how the terms got here. (Confirming
+ * receipt, cancelling and rating come with C7.)
  */
 export function TradeDetailScreen({ navigation, route }: Props) {
   const theme = useTheme();
@@ -80,12 +147,12 @@ export function TradeDetailScreen({ navigation, route }: Props) {
 
   const data = trade.data;
   const current = data?.versions[data.versions.length - 1];
+  const open = data?.status === 'proposed' || data?.status === 'accepted';
   // Items only exist as live items while the trade is open (completing it removes what each side gave).
-  const openItem =
-    data && (data.status === 'proposed' || data.status === 'accepted')
-      ? (item: TradeItem, side: TradeSide) =>
-          side === 'give' ? navigation.push('ItemDetail', { itemId: item.id }) : navigation.push('PublicItem', { itemId: item.id })
-      : undefined;
+  const openItem = open
+    ? (item: TradeItem, side: TradeSide) =>
+        side === 'give' ? navigation.push('ItemDetail', { itemId: item.id }) : navigation.push('PublicItem', { itemId: item.id })
+    : undefined;
 
   return (
     <ScrollView
@@ -96,15 +163,18 @@ export function TradeDetailScreen({ navigation, route }: Props) {
       ) : (
         <>
           <PartnerHeader trade={data} onOpen={() => navigation.push('UserProfile', { userId: data.partner.id })} />
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm, flexWrap: 'wrap' }}>
-            <TradeStatusBadge trade={data} />
-            {data.expiresAt ? (
-              <Text variant="caption" color="secondary">
-                {t('detail.expires', { date: formatDate(data.expiresAt) })}
-              </Text>
-            ) : null}
+          <View style={{ gap: theme.spacing.xs }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm, flexWrap: 'wrap' }}>
+              <TradeStatusBadge trade={data} />
+              {data.expiresAt ? (
+                <Text variant="caption" color="secondary">
+                  {t('detail.expires', { date: formatDate(data.expiresAt) })}
+                </Text>
+              ) : null}
+            </View>
+            <Text accessibilityRole="summary">{tradeSituation(data)}</Text>
           </View>
-          {current.message ? (
+          {current.message && data.status === 'proposed' ? (
             <View style={{ gap: theme.spacing.xxs }}>
               <Text variant="caption" color="secondary">
                 {current.by === 'you' ? t('detail.messageByYou') : t('detail.messageBy', { name: data.partner.displayName })}
@@ -119,6 +189,8 @@ export function TradeDetailScreen({ navigation, route }: Props) {
             showProblems={data.status === 'proposed'}
             onPressItem={openItem}
           />
+          <OfferActions trade={data} onCounter={() => navigation.navigate('TradeComposer', { tradeId: data.id })} />
+          <VersionHistory versions={data.versions} partnerName={data.partner.displayName} open={open} />
         </>
       )}
     </ScrollView>

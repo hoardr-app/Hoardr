@@ -159,6 +159,55 @@ export function useCounterTrade(tradeId: string) {
   });
 }
 
+/**
+ * Accept / decline / withdraw. Accepting names the version the user saw; if
+ * the terms moved on meanwhile (409 offer_changed), or an item went out of
+ * reach (item_unavailable), the trade is refetched so the screen shows what's
+ * true now.
+ */
+function useTradeAction(tradeId: string, send: () => Promise<Trade>) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    networkMode: 'always',
+    mutationFn: send,
+    onSuccess: trade => onTradeChanged(queryClient, trade),
+    onError: () => void queryClient.invalidateQueries({ queryKey: tradeKeys.trade(tradeId) }),
+  });
+}
+
+const throwIfError = <T>({ data, error }: { data?: T; error?: unknown }): T => {
+  if (error) throw error;
+  return data as T;
+};
+
+export function useAcceptTrade(tradeId: string, versionId: string) {
+  return useTradeAction(tradeId, async () =>
+    throwIfError(await apiClient.POST('/trades/{tradeId}/accept', { params: { path: { tradeId } }, body: { versionId } })),
+  );
+}
+
+export function useDeclineTrade(tradeId: string) {
+  return useTradeAction(tradeId, async () => throwIfError(await apiClient.POST('/trades/{tradeId}/decline', { params: { path: { tradeId } } })));
+}
+
+export function useWithdrawTrade(tradeId: string) {
+  return useTradeAction(tradeId, async () => throwIfError(await apiClient.POST('/trades/{tradeId}/withdraw', { params: { path: { tradeId } } })));
+}
+
+/** What a version changed compared with the one before it, per side. */
+export type VersionChanges = {
+  give: { added: TradeItem[]; removed: TradeItem[] };
+  get: { added: TradeItem[]; removed: TradeItem[] };
+};
+
+export function versionChanges(previous: TradeVersion, next: TradeVersion): VersionChanges {
+  const diff = (before: TradeItem[], after: TradeItem[]) => ({
+    added: after.filter(a => !before.some(b => b.id === a.id)),
+    removed: before.filter(b => !after.some(a => a.id === b.id)),
+  });
+  return { give: diff(previous.youGive, next.youGive), get: diff(previous.youGet, next.youGet) };
+}
+
 /** The API error code (e.g. item_unavailable, offer_changed), if it is one. */
 export function tradeErrorCode(error: unknown): string | null {
   return (error as { error?: { code?: string } } | null)?.error?.code ?? null;
