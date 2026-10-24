@@ -7,6 +7,7 @@ import { useTheme } from '@shared/theme/ThemeProvider';
 import { apiErrorMessage } from '@shared/api/errors';
 import { formatCurrency, formatDate } from '@shared/utils/format';
 import type { RootStackParamList } from '@app/navigation/RootNavigator';
+import { WantThisButton } from '@features/wishlist/components/WantThisButton';
 import { conditionLabel } from '../conditionGrades';
 import { usePublicCollection, usePublicItem, usePublicTagCategories } from '../publicApi';
 import { ItemTagRows } from '../components/ItemTagRows';
@@ -84,6 +85,7 @@ export function PublicItemScreen({ navigation, route }: Props) {
             {data.conditionGrade ? <Badge label={conditionLabel(data.conditionGrade)} tone="brand" /> : null}
             {data.isOpenToTrade ? <Badge label={t('openToTrade')} tone="success" /> : null}
           </View>
+          <WantThisButton title={data.title} catalogItemId={data.catalogItemId} />
         </View>
 
         <Card style={{ gap: theme.spacing.md }}>

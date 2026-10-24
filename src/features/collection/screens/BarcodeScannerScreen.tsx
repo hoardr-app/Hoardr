@@ -20,9 +20,11 @@ type Props = NativeStackScreenProps<RootStackParamList, 'BarcodeScanner'>;
 const PRODUCT_BARCODE_FORMATS: TargetBarcodeFormat[] = ['ean-13', 'ean-8', 'upc-a', 'upc-e'];
 
 export function BarcodeScannerScreen({ navigation, route }: Props) {
-  const { collectionId } = route.params;
+  // Either scanning a new item into a collection, or what the user wants (wishlist).
+  const collectionId = 'collectionId' in route.params ? route.params.collectionId : null;
   const theme = useTheme();
-  const { t } = useTranslation(['items', 'common']);
+  const { t } = useTranslation(['items', 'common', 'wishlist']);
+  const [offlineWant, setOfflineWant] = useState(false);
   const insets = useSafeAreaInsets();
   const scan = useScanBarcode();
   const [manualCode, setManualCode] = useState('');
@@ -33,6 +35,22 @@ export function BarcodeScannerScreen({ navigation, route }: Props) {
   const lookUp = useCallback(
     (barcode: string) => {
       if (lookupStarted.current) return;
+      if (!collectionId) {
+        // A want can't be added offline anyway (wishlist writes are online-only).
+        if (!onlineManager.isOnline()) {
+          setOfflineWant(true);
+          return;
+        }
+        lookupStarted.current = true;
+        scan.mutate(barcode, {
+          // Back to the form that opened the scanner, with what was found.
+          onSuccess: match => navigation.popTo('WantForm', { prefill: match ? { catalogItem: match } : { unknownBarcode: barcode } }),
+          onError: () => {
+            lookupStarted.current = false;
+          },
+        });
+        return;
+      }
       lookupStarted.current = true;
       // The catalog lives on the server. Offline, keep the barcode and let the
       // user fill in the details — the item itself saves fine offline.
@@ -92,6 +110,11 @@ export function BarcodeScannerScreen({ navigation, route }: Props) {
           {scan.isError ? (
             <Card accessibilityRole="alert">
               <Text color="danger">{apiErrorMessage(scan.error)}</Text>
+            </Card>
+          ) : null}
+          {offlineWant ? (
+            <Card accessibilityRole="alert">
+              <Text color="danger">{t('wishlist:form.scanOffline')}</Text>
             </Card>
           ) : null}
           {manualEntry}

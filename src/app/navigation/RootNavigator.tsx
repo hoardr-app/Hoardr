@@ -21,6 +21,7 @@ import { LinkItemPickerScreen } from '@features/feed/screens/LinkItemPickerScree
 import { NotificationsScreen } from '@features/notifications/screens/NotificationsScreen';
 import { InAppBanner } from '@features/notifications/banner';
 import { TradeDetailScreen } from '@features/trades/screens/TradeDetailScreen';
+import { WantFormScreen, type WantPrefill } from '@features/wishlist/screens/WantFormScreen';
 import type { FollowListKind } from '@features/profile/api';
 import { AvatarCaptureScreen } from '@features/profile/screens/AvatarCaptureScreen';
 import { EditProfileScreen } from '@features/profile/screens/EditProfileScreen';
@@ -47,7 +48,8 @@ export type RootStackParamList = {
   ItemDetail: { itemId: string };
   /** Create into `collectionId` (optionally pre-filled from a scan), or edit `itemId`. */
   ItemForm: { collectionId: string; prefill?: ItemPrefill } | { itemId: string };
-  BarcodeScanner: { collectionId: string };
+  /** Scan into a new item of `collectionId`, or (`purpose: 'want'`) back into the WantForm. */
+  BarcodeScanner: { collectionId: string } | { purpose: 'want' };
   PhotoCapture: { itemId: string };
   /** Someone else's public collection / item: read-only. */
   PublicCollection: { collectionId: string };
@@ -64,6 +66,8 @@ export type RootStackParamList = {
   LinkItemPicker: undefined;
   Notifications: undefined;
   TradeDetail: { tradeId: string };
+  /** Edit a want, or add one (optionally with what the barcode scanner found). */
+  WantForm: { entryId: string } | { prefill?: WantPrefill } | undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -79,7 +83,7 @@ function SplashScreen() {
 
 export function RootNavigator() {
   const theme = useTheme();
-  const { t } = useTranslation(['collections', 'profile', 'feed', 'notifications', 'trades']);
+  const { t } = useTranslation(['collections', 'profile', 'feed', 'notifications', 'trades', 'wishlist']);
   const status = useAuthStore(s => s.status);
   const hydrate = useAuthStore(s => s.hydrate);
 
@@ -125,6 +129,7 @@ export function RootNavigator() {
               <Stack.Screen name="LinkItemPicker" component={LinkItemPickerScreen} options={{ title: t('feed:linkItem.title') }} />
               <Stack.Screen name="Notifications" component={NotificationsScreen} options={{ title: t('notifications:title') }} />
               <Stack.Screen name="TradeDetail" component={TradeDetailScreen} options={{ title: t('trades:detail.title') }} />
+              <Stack.Screen name="WantForm" component={WantFormScreen} options={{ title: t('wishlist:form.addTitle') }} />
             </Stack.Group>
             <Stack.Group screenOptions={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }}>
               <Stack.Screen name="BarcodeScanner" component={BarcodeScannerScreen} />

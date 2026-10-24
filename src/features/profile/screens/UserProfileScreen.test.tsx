@@ -46,6 +46,17 @@ const trade = {
   completedAt: '2026-10-01T00:00:00Z',
 };
 
+const want = {
+  id: 'w1',
+  catalogItemId: null,
+  catalogItem: null,
+  title: 'X-Wing Starfighter',
+  priority: 'high',
+  notes: 'Sealed only',
+  matchCount: 1,
+  createdAt: '2026-10-01T00:00:00Z',
+};
+
 function renderScreen() {
   return renderWithProviders(
     <UserProfileScreen navigation={mockNavigation as never} route={{ key: 'k', name: 'UserProfile', params: { userId: 'u_mira' } }} />,
@@ -63,6 +74,7 @@ function mockProfileRoutes(extra: Parameters<typeof mockApi>[0] = {}) {
     'GET /users/{id}/collections': { body: { data: [collection] } },
     'GET /users/{id}/trades': { body: { data: [trade], nextCursor: null } },
     'GET /users/{id}/posts': { body: { data: [], nextCursor: null } },
+    'GET /users/{id}/wishlist': { body: { data: [want] } },
     ...extra,
   });
 }
@@ -137,4 +149,12 @@ test('an unknown user shows "no longer exists"', async () => {
   const { findByText } = await renderScreen();
 
   expect(await findByText('This collector no longer exists.')).toBeTruthy();
+});
+
+test('shows what they want, and how many of your items match', async () => {
+  mockProfileRoutes();
+  const { findByLabelText, getByRole } = await renderScreen();
+
+  expect(await findByLabelText('X-Wing Starfighter, High priority. You have 1 that matches')).toBeTruthy();
+  expect(getByRole('header', { name: 'Wants' })).toBeTruthy();
 });
