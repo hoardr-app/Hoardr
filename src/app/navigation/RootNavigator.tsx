@@ -20,6 +20,15 @@ import { PostPhotoCaptureScreen } from '@features/feed/screens/PostPhotoCaptureS
 import { LinkItemPickerScreen } from '@features/feed/screens/LinkItemPickerScreen';
 import { NotificationsScreen } from '@features/notifications/screens/NotificationsScreen';
 import { InAppBanner } from '@features/notifications/banner';
+import { TradeDetailScreen } from '@features/trades/screens/TradeDetailScreen';
+import { TradeListScreen } from '@features/trades/screens/TradeListScreen';
+import { TradeComposerScreen } from '@features/trades/screens/TradeComposerScreen';
+import { TradeProofCaptureScreen } from '@features/trades/screens/TradeProofCaptureScreen';
+import { RateTradeScreen } from '@features/trades/screens/RateTradeScreen';
+import { ReportScreen } from '@features/safety/screens/ReportScreen';
+import { BlockedUsersScreen } from '@features/safety/screens/BlockedUsersScreen';
+import type { ReportTargetType } from '@features/safety/api';
+import { WantFormScreen, type WantPrefill } from '@features/wishlist/screens/WantFormScreen';
 import type { FollowListKind } from '@features/profile/api';
 import { AvatarCaptureScreen } from '@features/profile/screens/AvatarCaptureScreen';
 import { EditProfileScreen } from '@features/profile/screens/EditProfileScreen';
@@ -46,7 +55,8 @@ export type RootStackParamList = {
   ItemDetail: { itemId: string };
   /** Create into `collectionId` (optionally pre-filled from a scan), or edit `itemId`. */
   ItemForm: { collectionId: string; prefill?: ItemPrefill } | { itemId: string };
-  BarcodeScanner: { collectionId: string };
+  /** Scan into a new item of `collectionId`, or (`purpose: 'want'`) back into the WantForm. */
+  BarcodeScanner: { collectionId: string } | { purpose: 'want' };
   PhotoCapture: { itemId: string };
   /** Someone else's public collection / item: read-only. */
   PublicCollection: { collectionId: string };
@@ -62,6 +72,19 @@ export type RootStackParamList = {
   PostPhotoCapture: undefined;
   LinkItemPicker: undefined;
   Notifications: undefined;
+  TradeDetail: { tradeId: string };
+  /** Everything you have open to trade. */
+  TradeList: undefined;
+  /** A new offer to `partnerId` (optionally with items pre-selected), or a counteroffer to `tradeId`. */
+  TradeComposer: { partnerId: string; youGive?: string[]; youGet?: string[] } | { tradeId: string };
+  /** "I received their items": the proof photo. */
+  TradeProofCapture: { tradeId: string };
+  RateTrade: { tradeId: string };
+  /** `subject` says what's reported; `user` is the person behind it (offered a block afterwards). */
+  Report: { targetType: ReportTargetType; targetId: string; subject: string; user?: { id: string; name: string } };
+  BlockedUsers: undefined;
+  /** Edit a want, or add one (optionally with what the barcode scanner found). */
+  WantForm: { entryId: string } | { prefill?: WantPrefill } | undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -77,7 +100,7 @@ function SplashScreen() {
 
 export function RootNavigator() {
   const theme = useTheme();
-  const { t } = useTranslation(['collections', 'profile', 'feed', 'notifications']);
+  const { t } = useTranslation(['collections', 'profile', 'feed', 'notifications', 'trades', 'wishlist', 'safety']);
   const status = useAuthStore(s => s.status);
   const hydrate = useAuthStore(s => s.hydrate);
 
@@ -122,12 +145,20 @@ export function RootNavigator() {
               <Stack.Screen name="PostComposer" component={PostComposerScreen} options={{ title: t('feed:composer.title'), presentation: 'modal' }} />
               <Stack.Screen name="LinkItemPicker" component={LinkItemPickerScreen} options={{ title: t('feed:linkItem.title') }} />
               <Stack.Screen name="Notifications" component={NotificationsScreen} options={{ title: t('notifications:title') }} />
+              <Stack.Screen name="TradeDetail" component={TradeDetailScreen} options={{ title: t('trades:detail.title') }} />
+              <Stack.Screen name="TradeList" component={TradeListScreen} options={{ title: t('trades:tradeList.title') }} />
+              <Stack.Screen name="TradeComposer" component={TradeComposerScreen} options={{ title: t('trades:composer.proposeTitle'), presentation: 'modal' }} />
+              <Stack.Screen name="RateTrade" component={RateTradeScreen} options={{ title: t('trades:rate.title') }} />
+              <Stack.Screen name="Report" component={ReportScreen} options={{ title: t('safety:report.title'), presentation: 'modal' }} />
+              <Stack.Screen name="BlockedUsers" component={BlockedUsersScreen} options={{ title: t('safety:block.listTitle') }} />
+              <Stack.Screen name="WantForm" component={WantFormScreen} options={{ title: t('wishlist:form.addTitle') }} />
             </Stack.Group>
             <Stack.Group screenOptions={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }}>
               <Stack.Screen name="BarcodeScanner" component={BarcodeScannerScreen} />
               <Stack.Screen name="PhotoCapture" component={PhotoCaptureScreen} />
               <Stack.Screen name="AvatarCapture" component={AvatarCaptureScreen} />
               <Stack.Screen name="PostPhotoCapture" component={PostPhotoCaptureScreen} />
+              <Stack.Screen name="TradeProofCapture" component={TradeProofCaptureScreen} />
             </Stack.Group>
           </>
         ) : (

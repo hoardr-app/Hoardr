@@ -7,10 +7,15 @@ import { mockApi } from '@shared/testing/mockApi';
 import { renderWithProviders } from '@shared/testing/render';
 import { useAuthStore } from '@features/auth/store';
 import { InAppBanner, useBanner } from './banner';
+import { useTrade, useTradeActionCount } from '@features/trades/api';
+import { trade } from '@features/trades/testing';
 import { ensureNotificationPermission, usePushNotifications } from './push';
 
 const mockOpenAppLink = jest.fn();
-jest.mock('@app/navigation/appLinks', () => ({ openAppLink: (link: string) => mockOpenAppLink(link) }));
+jest.mock('@app/navigation/appLinks', () => ({
+  ...jest.requireActual('@app/navigation/appLinks'),
+  openAppLink: (link: string) => mockOpenAppLink(link),
+}));
 
 function Harness() {
   usePushNotifications();
@@ -108,4 +113,34 @@ describe('Android permission', () => {
     await expect(ensureNotificationPermission()).resolves.toBe(true);
     expect(request).not.toHaveBeenCalled();
   });
+});
+
+test('a push about a trade refreshes that trade and the Trades badge, not just the inbox', async () => {
+  const calls = mockApi({
+    'POST /devices': { status: 204 },
+    'GET /trades/{id}': { body: trade('t1') },
+    'GET /trades/action-count': { body: { count: 1 } },
+  });
+  function TradeWatcher() {
+    useTrade('t1');
+    useTradeActionCount();
+    return null;
+  }
+  await renderWithProviders(
+    <>
+      <Harness />
+      <TradeWatcher />
+    </>,
+  );
+  const gets = (path: string) => calls.filter(c => c.method === 'GET' && c.path === path).length;
+  await waitFor(() => expect(gets('/trades/t1')).toBe(1));
+  await waitFor(() => expect(gets('/trades/action-count')).toBe(1));
+
+  await act(async () =>
+    listenerOf<(m: RemoteMessage) => void>(onMessage)(
+      push({ notification: { title: 'Jonas P. countered your trade offer' }, data: { link: 'hoardr://trades/t1', notificationId: 'n9' } }),
+    ),
+  );
+  await waitFor(() => expect(gets('/trades/t1')).toBe(2));
+  await waitFor(() => expect(gets('/trades/action-count')).toBe(2));
 });

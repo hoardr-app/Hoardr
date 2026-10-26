@@ -21,3 +21,5 @@ export { Avatar, initials } from './Avatar';
 export type { AvatarProps, AvatarSize } from './Avatar';
 export { InfiniteList } from './InfiniteList';
 export type { InfiniteListProps, CursorQuery } from './InfiniteList';
+export { StarRating, StarRatingInput } from './StarRating';
+export type { StarRatingProps, StarRatingInputProps } from './StarRating';

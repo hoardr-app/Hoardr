@@ -2,11 +2,12 @@ import React, { useLayoutEffect } from 'react';
 import { Image, Pressable, ScrollView, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { Badge, Card, ErrorState, Skeleton, Text } from '@shared/components';
+import { Badge, Button, Card, ErrorState, Skeleton, Text } from '@shared/components';
 import { useTheme } from '@shared/theme/ThemeProvider';
 import { apiErrorMessage } from '@shared/api/errors';
 import { formatCurrency, formatDate } from '@shared/utils/format';
 import type { RootStackParamList } from '@app/navigation/RootNavigator';
+import { WantThisButton } from '@features/wishlist/components/WantThisButton';
 import { conditionLabel } from '../conditionGrades';
 import { usePublicCollection, usePublicItem, usePublicTagCategories } from '../publicApi';
 import { ItemTagRows } from '../components/ItemTagRows';
@@ -20,7 +21,7 @@ const isNotFound = (error: unknown) => (error as { error?: { code?: string } } |
 /** An item in someone else's public collection: view only. The API only returns approved photos. */
 export function PublicItemScreen({ navigation, route }: Props) {
   const theme = useTheme();
-  const { t } = useTranslation(['items', 'common']);
+  const { t } = useTranslation(['items', 'common', 'trades', 'safety']);
   const { itemId } = route.params;
   const item = usePublicItem(itemId);
   const collectionId = item.data?.collectionId;
@@ -84,6 +85,13 @@ export function PublicItemScreen({ navigation, route }: Props) {
             {data.conditionGrade ? <Badge label={conditionLabel(data.conditionGrade)} tone="brand" /> : null}
             {data.isOpenToTrade ? <Badge label={t('openToTrade')} tone="success" /> : null}
           </View>
+          {data.isOpenToTrade && collection.data ? (
+            <Button
+              label={t('trades:propose.forThis')}
+              onPress={() => navigation.navigate('TradeComposer', { partnerId: collection.data!.userId, youGet: [data.id] })}
+            />
+          ) : null}
+          <WantThisButton title={data.title} catalogItemId={data.catalogItemId} />
         </View>
 
         <Card style={{ gap: theme.spacing.md }}>
@@ -109,6 +117,13 @@ export function PublicItemScreen({ navigation, route }: Props) {
             <Text>{formatDate(data.createdAt)}</Text>
           </View>
         </Card>
+        <Button
+          label={t('safety:menu.reportItem')}
+          variant="secondary"
+          onPress={() =>
+            navigation.navigate('Report', { targetType: 'item', targetId: data.id, subject: t('safety:subject.item', { title: data.title }) })
+          }
+        />
       </View>
     </ScrollView>
   );

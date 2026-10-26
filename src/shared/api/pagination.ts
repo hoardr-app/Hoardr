@@ -64,6 +64,11 @@ export function removeFromPages<T extends WithId>(queryClient: QueryClient, quer
   mapPages<T>(queryClient, queryKey, data => data.filter(entry => entry.id !== id));
 }
 
+/** Drops every entry matching `predicate` wherever it's cached (e.g. everything by a blocked user). */
+export function removeWhereInPages<T>(queryClient: QueryClient, queryKey: QueryKey, predicate: (entry: T) => boolean) {
+  mapPages<T>(queryClient, queryKey, data => data.filter(entry => !predicate(entry)));
+}
+
 /** Puts `entry` first in the first page (newest-first lists), unless it's already there. */
 export function prependToPages<T extends WithId>(queryClient: QueryClient, queryKey: QueryKey, entry: T) {
   mapPages<T>(queryClient, queryKey, (data, i) => (i === 0 && !data.some(e => e.id === entry.id) ? [entry, ...data] : data));

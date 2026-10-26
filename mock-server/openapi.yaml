@@ -276,6 +276,16 @@ components:
           description: Required (non-null) for items in physical collections; optional for digital ones.
         estimatedValue: { type: number, nullable: true }
         isOpenToTrade: { type: boolean }
+        activeTradeId:
+          type: string
+          nullable: true
+          description: >
+            Set (for the owner only; null for everyone else) while the item is
+            part of an accepted, unfinished trade. Such an item is locked: it
+            can't be deleted, moved to another collection or taken off trade,
+            and its collection can't be made private, untradeable or deleted
+            (409 `item_in_trade`). Optional because the app creates items
+            locally before the server has seen them.
         tags:
           type: array
           description: At most one entry per category; categories belong to the item's collection.
@@ -428,7 +438,8 @@ components:
 
     UserProfile:
       type: object
-      required: [id, displayName, avatarUrl, bio, followerCount, followingCount, postCount, isFollowing, isMe, createdAt]
+      required:
+        [id, displayName, avatarUrl, bio, followerCount, followingCount, postCount, isFollowing, isMe, isBlocked, ratingAverage, ratingCount, completedTradeCount, createdAt]
       properties:
         id: { type: string }
         displayName: { type: string }
@@ -439,6 +450,13 @@ components:
         postCount: { type: integer }
         isFollowing: { type: boolean, description: Whether the current user follows this user. Always false for yourself. }
         isMe: { type: boolean }
+        isBlocked: { type: boolean, description: Whether the current user has blocked this user. }
+        ratingAverage:
+          type: number
+          nullable: true
+          description: Average trade rating received (1-5, one decimal); null until rated at least once.
+        ratingCount: { type: integer }
+        completedTradeCount: { type: integer }
         createdAt: { type: string, format: date-time }
 
     UpdateMeRequest:
@@ -611,23 +629,50 @@ components:
 
     NotificationType:
       type: string
-      enum: [post_reaction, post_comment, new_follower]
+      enum:
+        - post_reaction
+        - post_comment
+        - new_follower
+        - trade_offer_received
+        - trade_countered
+        - trade_accepted
+        - trade_declined
+        - trade_withdrawn
+        - trade_expired
+        - trade_confirmed
+        - trade_completed
+        - trade_cancelled
+        - trade_rated
+        - match_found
+      description: >
+        trade_* notifications set `tradeId` and link to hoardr://trades/{id}.
+        The actor is the trade partner (for trade_expired too).
+        trade_confirmed = the partner confirmed receiving your items;
+        trade_completed = both sides have now confirmed. match_found = the actor
+        just listed an item matching your wishlist (`preview` is its title;
+        link hoardr://matches). An app that doesn't know a type should still
+        show the row and follow its link.
 
     Notification:
       type: object
-      required: [id, type, actor, postId, preview, link, readAt, createdAt]
+      required: [id, type, actor, postId, tradeId, preview, link, readAt, createdAt]
       description: >
         The app builds the sentence from `type` + `actor` (so it's localized);
-        `preview` is the comment text / post excerpt to quote, if any.
+        `preview` is the text to quote, if any: the comment, a post excerpt, a
+        trade offer's message, a cancellation reason, a rating comment, or the
+        matching item's title. Notifications from users blocked either way are
+        left out.
       properties:
         id: { type: string }
         type: { $ref: '#/components/schemas/NotificationType' }
         actor: { $ref: '#/components/schemas/UserSummary' }
         postId: { type: string, nullable: true }
+        tradeId: { type: string, nullable: true, description: Set for trade_* types. }
         reaction:
           allOf: [{ $ref: '#/components/schemas/ReactionType' }]
           nullable: true
           description: Set for post_reaction.
+        rating: { type: integer, minimum: 1, maximum: 5, nullable: true, description: Set for trade_rated. }
         preview: { type: string, nullable: true }
         link:
           type: string
@@ -674,10 +719,12 @@ components:
 
     TradeHistoryEntry:
       type: object
-      required: [id, partner, gave, received, completedAt]
+      required: [id, partner, gave, received, rating, completedAt]
       description: >
-        A completed trade, from the profile owner's side. Placeholder shape
-        until Phase C defines trades fully; the mock seeds a few.
+        A completed trade, from the profile owner's side. Items are as they
+        were when the trade was agreed (they've left the giver's collection
+        since). `id` is the trade's id (but only participants can open
+        GET /trades/{id}).
       properties:
         id: { type: string }
         partner: { $ref: '#/components/schemas/UserSummary' }
@@ -687,6 +734,10 @@ components:
         received:
           type: array
           items: { $ref: '#/components/schemas/TradeHistoryItem' }
+        rating:
+          allOf: [{ $ref: '#/components/schemas/TradeRating' }]
+          nullable: true
+          description: The rating the partner gave the profile owner for this trade, if any.
         completedAt: { type: string, format: date-time }
 
     TradeHistoryPage:
@@ -696,6 +747,479 @@ components:
         data:
           type: array
           items: { $ref: '#/components/schemas/TradeHistoryEntry' }
+        nextCursor: { type: string, nullable: true, description: Pass as ?cursor= for the next page; null on the last page. }
+
+    # ---- trading (Phase C) ----
+    #
+    # Everything trade-related is answered from the CALLER's side: "youGive" /
+    # "youGet", "by: you | partner", "turn: you | partner". The app never has
+    # to work out which participant it is.
+    #
+    # Matching (wishlist <-> items open to trade): a want matches an item when
+    # both name the same catalog entry, or — unless both name (different)
+    # catalog entries — when their titles are similar: trigram similarity
+    # (as Postgres pg_trgm) ≥ 0.5, scored as the average of Jaccard similarity
+    # and the share of the want's trigrams found in the item's title, compared
+    # case-, accent- and punctuation-insensitively.
+
+    CatalogItemList:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/CatalogItem' }
+
+    WishlistPriority:
+      type: string
+      enum: [high, normal, low]
+
+    WishlistEntry:
+      type: object
+      required: [id, catalogItemId, catalogItem, title, priority, notes, matchCount, createdAt]
+      description: Wishlists are public — anyone (who isn't blocked) can see what you want.
+      properties:
+        id: { type: string }
+        catalogItemId: { type: string, nullable: true }
+        catalogItem:
+          allOf: [{ $ref: '#/components/schemas/CatalogItem' }]
+          nullable: true
+        title:
+          type: string
+          description: The catalog entry's name for catalog wants; otherwise what the user typed.
+        priority: { $ref: '#/components/schemas/WishlistPriority' }
+        notes: { type: string, nullable: true }
+        matchCount:
+          type: integer
+          description: >
+            On your own wishlist: how many items others have open to trade (and
+            not locked in a trade) that match this want. On someone else's: how
+            many of YOUR available items match it.
+        createdAt: { type: string, format: date-time }
+
+    WishlistEntryList:
+      type: object
+      required: [data]
+      description: Sorted by priority (high first), then newest first.
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/WishlistEntry' }
+
+    CreateWishlistEntryRequest:
+      type: object
+      description: >
+        Exactly one of catalogItemId / title. Wanting the same thing twice
+        (same catalog entry, or the same title once normalised) is a 409
+        `already_wanted` with details.wishlistEntryId.
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: >
+            Optional client-generated id (UUID). Makes the request idempotent:
+            repeating a create with the same id returns the existing entry (200).
+        catalogItemId: { type: string, nullable: true }
+        title: { type: string, nullable: true, minLength: 1, maxLength: 120 }
+        priority:
+          allOf: [{ $ref: '#/components/schemas/WishlistPriority' }]
+          default: normal
+        notes: { type: string, nullable: true, maxLength: 300 }
+
+    UpdateWishlistEntryRequest:
+      type: object
+      description: Partial update. `title` only for free-text wants (catalog wants use the catalog's name).
+      properties:
+        title: { type: string, minLength: 1, maxLength: 120 }
+        priority: { $ref: '#/components/schemas/WishlistPriority' }
+        notes: { type: string, nullable: true, maxLength: 300 }
+
+    TradePartner:
+      type: object
+      required: [id, displayName, avatarUrl, ratingAverage, ratingCount, completedTradeCount]
+      description: A UserSummary plus what you'd want to know before trading with them.
+      properties:
+        id: { type: string }
+        displayName: { type: string }
+        avatarUrl: { type: string, nullable: true }
+        ratingAverage: { type: number, nullable: true, description: '1-5, one decimal; null until rated.' }
+        ratingCount: { type: integer }
+        completedTradeCount: { type: integer }
+
+    TradeItem:
+      type: object
+      required: [id, title, conditionGrade, estimatedValue, photoUrl, isAvailable, isChanged]
+      description: >
+        An item as part of trade terms. Inside a trade it's a SNAPSHOT of the
+        item when those terms were proposed (so the terms can't change under
+        anyone), plus two live flags. In lists of tradeable items it's the item
+        as it is now.
+      properties:
+        id: { type: string, description: The item's id (the item may no longer exist). }
+        title: { type: string }
+        conditionGrade:
+          allOf: [{ $ref: '#/components/schemas/ConditionGrade' }]
+          nullable: true
+        estimatedValue: { type: number, nullable: true }
+        photoUrl: { type: string, nullable: true, description: First approved photo. }
+        isAvailable:
+          type: boolean
+          description: >
+            Whether the item can still be traded here: it exists, is still open
+            to trade in a public, tradeable collection, and isn't locked by
+            another accepted trade. Only false in the current terms of a
+            proposed trade (accepting then fails with item_unavailable), or for
+            locked items in tradeable-item lists. Always true in past versions
+            and once a trade is accepted or closed.
+        isChanged:
+          type: boolean
+          description: >
+            True if the owner has edited the item's title or condition since
+            these terms were proposed — the app should point this out before
+            anyone accepts.
+
+    TradeItemList:
+      type: object
+      required: [data]
+      description: Items open to trade (in public, tradeable collections), newest first — locked ones included with isAvailable = false.
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/TradeItem' }
+
+    MatchedItem:
+      type: object
+      required: [item, wishlistEntryId, wantTitle, matchKind, similarity]
+      properties:
+        item: { $ref: '#/components/schemas/TradeItem' }
+        wishlistEntryId: { type: string, description: 'The want this item matches (yours in theyHave, theirs in youHave).' }
+        wantTitle: { type: string }
+        matchKind:
+          type: string
+          enum: [catalog, title]
+          description: catalog = same catalog entry; title = similar titles (see similarity).
+        similarity: { type: number, minimum: 0, maximum: 1, description: '1 for catalog matches; ≥ 0.5 for title matches.' }
+
+    Match:
+      type: object
+      required: [user, theyHave, youHave, isMutual]
+      description: A direct (2-party) trade opportunity with one other user.
+      properties:
+        user: { $ref: '#/components/schemas/TradePartner' }
+        theyHave:
+          type: array
+          description: Their available items that match your wishlist, best match first.
+          items: { $ref: '#/components/schemas/MatchedItem' }
+        youHave:
+          type: array
+          description: Your available items that match their wishlist, best match first.
+          items: { $ref: '#/components/schemas/MatchedItem' }
+        isMutual: { type: boolean, description: Both lists are non-empty. }
+
+    MatchList:
+      type: object
+      required: [data]
+      description: Mutual matches first, then by total similarity. Users blocked either way are left out.
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Match' }
+
+    TradeStatus:
+      type: string
+      enum: [proposed, accepted, completed, declined, withdrawn, expired, cancelled]
+      description: >
+        proposed: being negotiated (offer + counteroffers). accepted: terms
+        agreed, items locked, waiting for both sides to confirm receipt.
+        completed: both confirmed; the items left their givers' collections.
+        declined / withdrawn: closed by a participant before acceptance.
+        expired: see closedReason. cancelled: an accepted trade called off
+        before completion (see cancellation).
+
+    TradeAction:
+      type: string
+      enum: [accept, counter, decline, withdraw, confirm_received, cancel, rate]
+
+    TradeVersion:
+      type: object
+      required: [id, number, by, youGive, youGet, message, createdAt]
+      description: One set of terms — the original offer (number 1) or a counteroffer.
+      properties:
+        id: { type: string }
+        number: { type: integer, minimum: 1 }
+        by: { type: string, enum: [you, partner] }
+        youGive:
+          type: array
+          items: { $ref: '#/components/schemas/TradeItem' }
+        youGet:
+          type: array
+          items: { $ref: '#/components/schemas/TradeItem' }
+        message: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+
+    TradeConfirmation:
+      type: object
+      required: [confirmedAt, photoUrl]
+      properties:
+        confirmedAt: { type: string, format: date-time }
+        photoUrl:
+          type: string
+          nullable: true
+          description: The proof photo. Your own is always shown; your partner's only once moderation approves it.
+
+    TradeRating:
+      type: object
+      required: [score, comment, createdAt]
+      properties:
+        score: { type: integer, minimum: 1, maximum: 5 }
+        comment: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+
+    Trade:
+      type: object
+      required:
+        - id
+        - partner
+        - status
+        - youGive
+        - youGet
+        - versions
+        - currentVersionId
+        - turn
+        - needsYou
+        - allowedActions
+        - closedBy
+        - closedReason
+        - confirmations
+        - cancellation
+        - ratings
+        - expiresAt
+        - acceptedAt
+        - completedAt
+        - createdAt
+        - updatedAt
+      description: >
+        The whole life of a trade, from the first offer to the ratings.
+        Proposed offers expire 14 days after the latest version
+        (closedReason timed_out).
+      properties:
+        id: { type: string }
+        partner: { $ref: '#/components/schemas/TradePartner' }
+        status: { $ref: '#/components/schemas/TradeStatus' }
+        youGive:
+          type: array
+          description: The current terms (= the latest version's).
+          items: { $ref: '#/components/schemas/TradeItem' }
+        youGet:
+          type: array
+          items: { $ref: '#/components/schemas/TradeItem' }
+        versions:
+          type: array
+          description: Oldest first; the last one is the current terms.
+          items: { $ref: '#/components/schemas/TradeVersion' }
+        currentVersionId: { type: string, description: Send this as versionId to accept. }
+        turn:
+          type: string
+          enum: [you, partner]
+          nullable: true
+          description: Who has to respond next while proposed (whoever didn't write the current version); null otherwise.
+        needsYou:
+          type: boolean
+          description: Proposed and your turn, or accepted and you haven't confirmed receipt yet.
+        allowedActions:
+          type: array
+          description: >
+            What you can do now — the app shows exactly these. proposed + your
+            turn: accept, counter, decline; proposed + their turn: withdraw;
+            accepted, not yet confirmed by you: confirm_received, cancel;
+            completed, not yet rated by you: rate.
+          items: { $ref: '#/components/schemas/TradeAction' }
+        closedBy:
+          type: string
+          enum: [you, partner]
+          nullable: true
+          description: Who declined, withdrew or cancelled.
+        closedReason:
+          type: string
+          enum: [timed_out, items_unavailable, blocked]
+          nullable: true
+          description: >
+            Why it expired: nobody answered within 14 days; some of its items
+            went into another accepted trade; or one side blocked the other.
+        confirmations:
+          type: object
+          required: [you, partner]
+          properties:
+            you:
+              allOf: [{ $ref: '#/components/schemas/TradeConfirmation' }]
+              nullable: true
+            partner:
+              allOf: [{ $ref: '#/components/schemas/TradeConfirmation' }]
+              nullable: true
+        cancellation:
+          type: object
+          nullable: true
+          required: [by, reason, cancelledAt]
+          properties:
+            by: { type: string, enum: [you, partner] }
+            reason: { type: string }
+            cancelledAt: { type: string, format: date-time }
+        ratings:
+          type: object
+          required: [you, partner]
+          properties:
+            you:
+              allOf: [{ $ref: '#/components/schemas/TradeRating' }]
+              nullable: true
+              description: The rating you gave.
+            partner:
+              allOf: [{ $ref: '#/components/schemas/TradeRating' }]
+              nullable: true
+              description: The rating your partner gave you.
+        expiresAt: { type: string, format: date-time, nullable: true, description: While proposed. }
+        acceptedAt: { type: string, format: date-time, nullable: true }
+        completedAt: { type: string, format: date-time, nullable: true }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    TradePage:
+      type: object
+      required: [data, nextCursor]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Trade' }
+        nextCursor: { type: string, nullable: true, description: Pass as ?cursor= for the next page; null on the last page. }
+
+    TradeTermsRequest:
+      type: object
+      required: [youGive, youGet]
+      description: >
+        1-20 distinct item ids per side. Your items must be yours, theirs must
+        be theirs; all must be open to trade in public, tradeable collections
+        and not locked by another accepted trade (otherwise 409
+        item_unavailable, details.itemIds lists the offending ones).
+      properties:
+        youGive:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items: { type: string }
+        youGet:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items: { type: string }
+        message: { type: string, nullable: true, maxLength: 500 }
+
+    ProposeTradeRequest:
+      allOf:
+        - { $ref: '#/components/schemas/TradeTermsRequest' }
+        - type: object
+          required: [partnerId]
+          properties:
+            id:
+              type: string
+              format: uuid
+              description: >
+                Optional client-generated id (UUID) — becomes the trade's id.
+                Makes the request idempotent: repeating it returns the existing
+                trade (200).
+            partnerId: { type: string }
+
+    CounterTradeRequest:
+      allOf:
+        - { $ref: '#/components/schemas/TradeTermsRequest' }
+        - type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+              description: >
+                Optional client-generated id (UUID) — becomes the new version's
+                id. Repeating it returns the trade unchanged (200).
+
+    AcceptTradeRequest:
+      type: object
+      required: [versionId]
+      properties:
+        versionId:
+          type: string
+          description: >
+            The version you're accepting — the trade's currentVersionId as you
+            saw it. If the terms have changed since, it's a 409 offer_changed
+            (details.currentVersionId) so nobody accepts terms they didn't see.
+            Accepting again with the same versionId returns the trade (200).
+
+    ConfirmReceivedRequest:
+      type: object
+      required: [photoKey]
+      properties:
+        photoKey:
+          type: string
+          description: From POST /trades/{tradeId}/proof-photos/upload-url, after uploading the photo. Required — no confirmation without proof.
+
+    CancelTradeRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 500, description: Shown to the partner and kept on the trade. }
+
+    RateTradeRequest:
+      type: object
+      required: [score]
+      properties:
+        score: { type: integer, minimum: 1, maximum: 5 }
+        comment: { type: string, nullable: true, maxLength: 500 }
+
+    TradeActionCount:
+      type: object
+      required: [count]
+      properties:
+        count: { type: integer, description: Trades where needsYou is true. }
+
+    # ---- trust & safety (Phase C) ----
+
+    ReportTargetType:
+      type: string
+      enum: [user, item, post, comment, trade]
+
+    ReportReason:
+      type: string
+      enum: [spam, scam, offensive, harassment, inappropriate_photo, counterfeit, other]
+
+    CreateReportRequest:
+      type: object
+      required: [targetType, targetId, reason]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Optional client-generated id (UUID); repeating it returns the existing report (200).
+        targetType: { $ref: '#/components/schemas/ReportTargetType' }
+        targetId: { type: string }
+        reason: { $ref: '#/components/schemas/ReportReason' }
+        details: { type: string, nullable: true, maxLength: 1000, description: Required when reason is other. }
+
+    Report:
+      type: object
+      required: [id, targetType, targetId, reason, details, status, createdAt]
+      properties:
+        id: { type: string }
+        targetType: { $ref: '#/components/schemas/ReportTargetType' }
+        targetId: { type: string }
+        reason: { $ref: '#/components/schemas/ReportReason' }
+        details: { type: string, nullable: true }
+        status: { type: string, enum: [open, resolved], description: Moderators resolve reports; the app only ever creates them. }
+        createdAt: { type: string, format: date-time }
+
+    BlockedUserPage:
+      type: object
+      required: [data, nextCursor]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/UserSummary' }
         nextCursor: { type: string, nullable: true, description: Pass as ?cursor= for the next page; null on the last page. }
 
   parameters:
@@ -720,6 +1244,11 @@ components:
       in: path
       required: true
       schema: { type: string }
+    TradeId:
+      name: tradeId
+      in: path
+      required: true
+      schema: { type: string }
 
   responses:
     NotFound:
@@ -732,6 +1261,20 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: >
+        The request conflicts with the current state; error.code says how:
+        item_in_trade, item_unavailable, offer_changed, not_your_turn,
+        trade_closed, already_confirmed, already_rated, already_wanted, blocked,
+        id_conflict.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    TradeResponse:
+      description: The trade, as it is now
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Trade' }
 
 paths:
   /auth/signup:
@@ -911,7 +1454,10 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '409':
-          description: Name already used by another of the user's collections
+          description: >
+            collection_name_taken (name already used by another of the user's
+            collections), or item_in_trade (making it private or untradeable
+            while it holds items locked by an accepted trade)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -924,6 +1470,11 @@ paths:
           description: Deleted
         '404':
           description: Not found (or not yours)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: item_in_trade — it holds items locked by an accepted trade
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -1295,6 +1846,11 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: item_in_trade — moving a locked item or taking it off trade
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
     delete:
       operationId: deleteItem
       security: [{ bearerAuth: [] }]
@@ -1308,6 +1864,11 @@ paths:
           description: Deleted
         '404':
           description: Not found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: item_in_trade — the item is locked by an accepted trade
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -1412,6 +1973,26 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
+  /catalog/search:
+    get:
+      operationId: searchCatalog
+      security: [{ bearerAuth: [] }]
+      description: >
+        Up to 20 catalog entries whose name contains q or is similar to it
+        (trigram similarity ≥ 0.3, see "Matching" above), best first.
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { type: string, minLength: 2 }
+      responses:
+        '200':
+          description: Matching catalog entries
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogItemList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+
   # ---- social (Phase B) ----
 
   /me:
@@ -1514,6 +2095,10 @@ paths:
     get:
       operationId: getUserProfile
       security: [{ bearerAuth: [] }]
+      description: >
+        404 if this user has blocked you — and so is everything else under
+        /users/{userId}/… (except block/unblock). If YOU blocked them, their
+        profile still loads (isBlocked = true) so you can unblock.
       responses:
         '200':
           description: Public profile
@@ -1598,6 +2183,11 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: blocked — you've blocked this user
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
     delete:
       operationId: unfollowUser
       security: [{ bearerAuth: [] }]
@@ -1887,3 +2477,442 @@ paths:
       responses:
         '204':
           description: Unregistered
+
+  # ---- trading (Phase C) ----
+
+  /wishlist:
+    get:
+      operationId: listWishlist
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Your wishlist
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WishlistEntryList' }
+    post:
+      operationId: createWishlistEntry
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateWishlistEntryRequest' }
+      responses:
+        '200':
+          description: Replay of an earlier create with the same id; returns the existing entry
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WishlistEntry' }
+        '201':
+          description: Added
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WishlistEntry' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /wishlist/{entryId}:
+    parameters:
+      - name: entryId
+        in: path
+        required: true
+        schema: { type: string }
+    patch:
+      operationId: updateWishlistEntry
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateWishlistEntryRequest' }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WishlistEntry' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      operationId: deleteWishlistEntry
+      security: [{ bearerAuth: [] }]
+      responses:
+        '204':
+          description: Removed
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /users/{userId}/wishlist:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    get:
+      operationId: listUserWishlist
+      security: [{ bearerAuth: [] }]
+      description: What this user wants; matchCount counts YOUR available items that match.
+      responses:
+        '200':
+          description: Their wishlist
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WishlistEntryList' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /me/tradeable-items:
+    get:
+      operationId: listMyTradeableItems
+      security: [{ bearerAuth: [] }]
+      description: Your trade list — across all collections.
+      responses:
+        '200':
+          description: Your items open to trade
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TradeItemList' }
+
+  /users/{userId}/tradeable-items:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    get:
+      operationId: listUserTradeableItems
+      security: [{ bearerAuth: [] }]
+      description: What you can ask this user for in a trade.
+      responses:
+        '200':
+          description: Their items open to trade
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TradeItemList' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /matches/suggested:
+    get:
+      operationId: listSuggestedMatches
+      security: [{ bearerAuth: [] }]
+      description: >
+        Direct trade matches with other users (no multi-party chains yet).
+        Only available items count (open to trade, not locked).
+      responses:
+        '200':
+          description: Matches, mutual first
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MatchList' }
+
+  /trades:
+    get:
+      operationId: listTrades
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: box
+          in: query
+          required: true
+          schema: { type: string, enum: [action, waiting, closed] }
+          description: >
+            action = needsYou (your turn to respond, or accepted and you
+            haven't confirmed receipt); waiting = open but waiting on your
+            partner; closed = completed, declined, withdrawn, expired or
+            cancelled. Every trade is in exactly one box.
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Your trades, most recently updated first
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TradePage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+    post:
+      operationId: proposeTrade
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProposeTradeRequest' }
+      responses:
+        '200':
+          description: Replay of an earlier proposal with the same id; returns the existing trade
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Trade' }
+        '201':
+          description: Offer sent
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Trade' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404':
+          description: Partner not found (or has blocked you)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /trades/action-count:
+    get:
+      operationId: getTradeActionCount
+      security: [{ bearerAuth: [] }]
+      description: For the Trades tab badge.
+      responses:
+        '200':
+          description: Number of trades that need you
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TradeActionCount' }
+
+  /trades/{tradeId}:
+    parameters:
+      - $ref: '#/components/parameters/TradeId'
+    get:
+      operationId: getTrade
+      security: [{ bearerAuth: [] }]
+      description: Participants only (404 for anyone else).
+      responses:
+        '200': { $ref: '#/components/responses/TradeResponse' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /trades/{tradeId}/counter:
+    parameters:
+      - $ref: '#/components/parameters/TradeId'
+    post:
+      operationId: counterTrade
+      security: [{ bearerAuth: [] }]
+      description: >
+        Proposes new terms (your turn only; 409 not_your_turn otherwise). They
+        must differ from the current ones (400). Afterwards it's the partner's
+        turn and the expiry restarts.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CounterTradeRequest' }
+      responses:
+        '200':
+          description: Replay of an earlier counter with the same id; returns the trade
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Trade' }
+        '201':
+          description: Counteroffer sent
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Trade' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /trades/{tradeId}/accept:
+    parameters:
+      - $ref: '#/components/parameters/TradeId'
+    post:
+      operationId: acceptTrade
+      security: [{ bearerAuth: [] }]
+      description: >
+        Accepts the current terms (your turn only). Locks every item in them
+        (see Item.activeTradeId) and expires every other open offer that
+        includes any of them (closedReason items_unavailable). 409
+        offer_changed if versionId isn't the current version; 409
+        item_unavailable if an item can't be traded any more.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AcceptTradeRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/TradeResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /trades/{tradeId}/decline:
+    parameters:
+      - $ref: '#/components/parameters/TradeId'
+    post:
+      operationId: declineTrade
+      security: [{ bearerAuth: [] }]
+      description: Turns down the current terms (your turn only). Idempotent.
+      responses:
+        '200': { $ref: '#/components/responses/TradeResponse' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /trades/{tradeId}/withdraw:
+    parameters:
+      - $ref: '#/components/parameters/TradeId'
+    post:
+      operationId: withdrawTrade
+      security: [{ bearerAuth: [] }]
+      description: Takes back your own offer/counteroffer while the partner hasn't answered it. Idempotent.
+      responses:
+        '200': { $ref: '#/components/responses/TradeResponse' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /trades/{tradeId}/proof-photos/upload-url:
+    parameters:
+      - $ref: '#/components/parameters/TradeId'
+    post:
+      operationId: createTradeProofUploadTicket
+      security: [{ bearerAuth: [] }]
+      description: >
+        Step 1 of confirming receipt: upload a photo of the items you received
+        (same pre-signed flow as item photos), then POST confirm-received.
+        Only while accepted and not yet confirmed by you.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PhotoUploadTicketRequest' }
+      responses:
+        '201':
+          description: Pre-signed upload URL
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PhotoUploadTicket' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /trades/{tradeId}/confirm-received:
+    parameters:
+      - $ref: '#/components/parameters/TradeId'
+    post:
+      operationId: confirmTradeReceived
+      security: [{ bearerAuth: [] }]
+      description: >
+        "I received their items", with the proof photo. When both sides have
+        confirmed, the trade completes and what each side gave is removed from
+        their collection. Idempotent.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConfirmReceivedRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/TradeResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /trades/{tradeId}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/TradeId'
+    post:
+      operationId: cancelTrade
+      security: [{ bearerAuth: [] }]
+      description: >
+        Calls off an accepted trade, with a reason. Only before YOU confirmed
+        receipt (409 already_confirmed after — report a problem instead).
+        Unlocks the items. Idempotent.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CancelTradeRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/TradeResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /trades/{tradeId}/rating:
+    parameters:
+      - $ref: '#/components/parameters/TradeId'
+    post:
+      operationId: rateTrade
+      security: [{ bearerAuth: [] }]
+      description: Rate your partner once a trade is completed. Once per trade, can't be changed (409 already_rated).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RateTradeRequest' }
+      responses:
+        '201':
+          description: Rated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Trade' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  # ---- trust & safety (Phase C) ----
+
+  /reports:
+    post:
+      operationId: createReport
+      security: [{ bearerAuth: [] }]
+      description: >
+        Report a user, item, post, comment or trade to the moderators. Only
+        things you can see (404 otherwise); not your own. Reporting the same
+        target again while your report is open returns that report (200).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateReportRequest' }
+      responses:
+        '200':
+          description: Your existing open report on this target (or a replay of the same id)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Report' }
+        '201':
+          description: Reported
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Report' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /users/{userId}/block:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    put:
+      operationId: blockUser
+      security: [{ bearerAuth: [] }]
+      description: >
+        Blocking hides each of you from the other in feeds, comments, search,
+        follower lists, notifications and matches; you disappear for them
+        entirely (your profile is 404 to them). It removes follows both ways,
+        silently expires open offers between you (closedReason blocked) and
+        prevents new follows and offers (409 blocked). Accepted trades carry
+        on so they can still be completed, cancelled or reported. Idempotent.
+      responses:
+        '204':
+          description: Blocked
+        '400':
+          description: You can't block yourself
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      operationId: unblockUser
+      security: [{ bearerAuth: [] }]
+      description: Idempotent. Follows and expired offers don't come back.
+      responses:
+        '204':
+          description: Unblocked
+        '400':
+          description: You can't block yourself
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /me/blocks:
+    get:
+      operationId: listBlockedUsers
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Users you've blocked, most recent first
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BlockedUserPage' }

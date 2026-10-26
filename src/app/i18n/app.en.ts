@@ -1,4 +1,4 @@
-// App shell: tab labels and the placeholder screens of not-yet-built tabs.
+// App shell: tab labels.
 
 export const appEn = {
   tabs: {
@@ -7,9 +7,5 @@ export const appEn = {
     collections: 'Collections',
     trades: 'Trades',
     profile: 'Profile',
-  },
-  placeholders: {
-    discover: 'Suggested trade matches will show up here (Phase C).',
-    trades: 'Your trade proposals and history will show up here (Phase C).',
   },
 } as const;

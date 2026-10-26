@@ -30,6 +30,8 @@ export const profileEn = {
     statA11y: '{{value}}. Show list',
     editProfile: 'Edit profile',
     findCollectors: 'Find collectors',
+    trades_one: '{{count}} trade',
+    trades_other: '{{count}} trades',
   },
   follow: {
     follow: 'Follow',
@@ -52,6 +54,9 @@ export const profileEn = {
     gave: 'Gave',
     received: 'Received',
     a11y: 'Traded with {{name}} on {{date}}. Gave {{gave}}. Received {{received}}.',
+    ratedBy: '{{name}} rated it',
+    a11yRated: 'Traded with {{name}} on {{date}}. Gave {{gave}}. Received {{received}}. {{name}} rated it {{score}} out of 5.',
+    comment: '“{{text}}”',
   },
   edit: {
     photo: 'Profile photo',

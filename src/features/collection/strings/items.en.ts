@@ -17,6 +17,10 @@ export const itemsEn = {
     trade: 'Trade',
   },
   detail: {
+    inTrade: 'In a trade',
+    deleteLocked: 'It’s part of an accepted trade, so it can’t be deleted until that trade is finished or cancelled.',
+    lockedInTrade: 'It’s part of an accepted trade, so it stays on offer until that trade is finished or cancelled.',
+    openTrade: 'Open the trade',
     editItem: 'Edit item',
     notFound: 'This item no longer exists.',
     loading: 'Loading item',
@@ -61,6 +65,7 @@ export const itemsEn = {
     condition: 'Condition',
     conditionOptional: 'Condition (optional)',
     notTradeable: 'This collection isn’t open for trading, so its items can’t be offered.',
+    lockedInTrade: 'This item is part of an accepted trade, so it stays on offer and in this collection until the trade is finished or cancelled.',
     estimatedValue: 'Estimated value (USD, optional)',
     notes: 'Notes (optional)',
     notesPlaceholder: 'Edition, flaws, where you found it…',

@@ -400,6 +400,9 @@ export function configureCollectionSync(queryClient: QueryClient) {
       // true state behind any refused change).
       void configuredClient?.invalidateQueries({ queryKey: ['collections'] });
       void configuredClient?.invalidateQueries({ queryKey: ['items'] });
+      // Items opened to / taken off trade (or edited) change your trade list and matches.
+      void configuredClient?.invalidateQueries({ queryKey: ['tradeable'] });
+      void configuredClient?.invalidateQueries({ queryKey: ['matches'] });
     },
   });
 }

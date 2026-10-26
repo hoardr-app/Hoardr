@@ -106,3 +106,35 @@ test('the bell shows the unread count', async () => {
   expect(onPress).toHaveBeenCalled();
   expect(getByText('3', { includeHiddenElements: true })).toBeTruthy();
 });
+
+test('trade and match notifications are worded, quoted where it helps, and open what they are about', async () => {
+  const jonas = { id: 'u_jonas', displayName: 'Jonas P.', avatarUrl: null };
+  const tradeNote = (id: string, extra: object) =>
+    notification(id, { postId: null, reaction: null, preview: null, actor: jonas, tradeId: 't1', link: 'hoardr://trades/t1', readAt: '2026-10-01T00:00:00Z', ...extra });
+  mockApi({
+    'GET /notifications': {
+      body: {
+        data: [
+          tradeNote('n1', { type: 'trade_offer_received', preview: 'Blastoise for your Charizard?' }),
+          tradeNote('n2', { type: 'trade_rated', rating: 4, preview: 'Quick and friendly' }),
+          tradeNote('n3', { type: 'trade_accepted' }),
+          tradeNote('n4', { type: 'match_found', tradeId: null, preview: 'LEGO Millennium Falcon UCS', link: 'hoardr://matches' }),
+          tradeNote('n5', { type: 'something_new' }),
+        ],
+        nextCursor: null,
+      },
+    },
+  });
+  const { findByRole, getByRole } = await renderScreen();
+
+  await fireEvent.press(await findByRole('button', { name: 'Jonas P. sent you a trade offer. “Blastoise for your Charizard?”. 10 minutes ago' }));
+  expect(mockLinkTo).toHaveBeenLastCalledWith('/trades/t1');
+  expect(getByRole('button', { name: 'Jonas P. rated your trade 4 out of 5. “Quick and friendly”. 10 minutes ago' })).toBeTruthy();
+  expect(getByRole('button', { name: 'Jonas P. accepted your trade offer — confirm when their items arrive. 10 minutes ago' })).toBeTruthy();
+
+  await fireEvent.press(getByRole('button', { name: 'Jonas P. has something on your wishlist up for trade. “LEGO Millennium Falcon UCS”. 10 minutes ago' }));
+  expect(mockLinkTo).toHaveBeenLastCalledWith('/discover/matches');
+  // A kind this app version doesn't know yet still shows and opens.
+  await fireEvent.press(getByRole('button', { name: 'New activity from Jonas P.. 10 minutes ago' }));
+  expect(mockLinkTo).toHaveBeenLastCalledWith('/trades/t1');
+});

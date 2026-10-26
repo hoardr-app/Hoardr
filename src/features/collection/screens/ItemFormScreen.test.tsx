@@ -191,3 +191,17 @@ test('digital, non-tradeable collection: condition is optional and trading isnâ€
   await waitFor(() => expect(calls.find(c => c.method === 'POST')).toBeDefined());
   expect(calls.find(c => c.method === 'POST')?.body).toMatchObject({ title: 'Hollow Knight', conditionGrade: null, isOpenToTrade: false });
 });
+
+test('an item locked in an accepted trade can be edited, but not moved or taken off trade', async () => {
+  mockApi({
+    'GET /items/{id}': { body: { ...createdItem, isOpenToTrade: true, activeTradeId: 't9' } },
+    'GET /collections': { body: { data: [lego, nintendo] } },
+    'GET /collections/{id}/tag-categories': { body: { data: [] } },
+  });
+  const { utils } = setup({ itemId: 'item_new' });
+  const { findByLabelText, getByText, queryByRole } = await utils;
+
+  expect((await findByLabelText('Open to trade')).props.disabled).toBe(true);
+  expect(getByText('This item is part of an accepted trade, so it stays on offer and in this collection until the trade is finished or cancelled.')).toBeTruthy();
+  expect(queryByRole('radiogroup', { name: 'Collection' })).toBeNull();
+});

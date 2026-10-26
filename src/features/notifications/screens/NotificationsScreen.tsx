@@ -25,15 +25,51 @@ function useSentence() {
         return t('postComment', { name });
       case 'new_follower':
         return t('newFollower', { name });
+      case 'trade_offer_received':
+        return t('tradeOfferReceived', { name });
+      case 'trade_countered':
+        return t('tradeCountered', { name });
+      case 'trade_accepted':
+        return t('tradeAccepted', { name });
+      case 'trade_declined':
+        return t('tradeDeclined', { name });
+      case 'trade_withdrawn':
+        return t('tradeWithdrawn', { name });
+      case 'trade_expired':
+        return t('tradeExpired', { name });
+      case 'trade_confirmed':
+        return t('tradeConfirmed', { name });
+      case 'trade_completed':
+        return t('tradeCompleted', { name });
+      case 'trade_cancelled':
+        return t('tradeCancelled', { name });
+      case 'trade_rated':
+        return t('tradeRated', { name, score: n.rating ?? '' });
+      case 'match_found':
+        return t('matchFound', { name });
+      default:
+        return t('other', { name });
     }
   };
 }
+
+// Types whose `preview` is worth quoting: a comment, an offer's / counter's
+// message, a cancellation reason, a rating comment, the matching item's title.
+// (For reactions it's an excerpt of your own post — no need to repeat it.)
+const QUOTED: ReadonlySet<Notification['type']> = new Set([
+  'post_comment',
+  'trade_offer_received',
+  'trade_countered',
+  'trade_cancelled',
+  'trade_rated',
+  'match_found',
+]);
 
 function NotificationRow({ notification, unread, onPress }: { notification: Notification; unread: boolean; onPress: () => void }) {
   const theme = useTheme();
   const { t } = useTranslation('notifications');
   const sentence = useSentence()(notification);
-  const quote = notification.type === 'post_comment' && notification.preview ? t('quote', { text: notification.preview }) : null;
+  const quote = QUOTED.has(notification.type) && notification.preview ? t('quote', { text: notification.preview }) : null;
   const label = [unread ? t('unread') : null, sentence, quote, formatRelativeTime(notification.createdAt, { long: true })].filter(Boolean).join('. ');
 
   return (

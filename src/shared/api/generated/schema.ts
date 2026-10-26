@@ -313,6 +313,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/catalog/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Up to 20 catalog entries whose name contains q or is similar to it (trigram similarity ≥ 0.3, see "Matching" above), best first. */
+        get: operations["searchCatalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me": {
         parameters: {
             query?: never;
@@ -388,6 +405,7 @@ export interface paths {
             };
             cookie?: never;
         };
+        /** @description 404 if this user has blocked you — and so is everything else under /users/{userId}/… (except block/unblock). If YOU blocked them, their profile still loads (isBlocked = true) so you can unblock. */
         get: operations["getUserProfile"];
         put?: never;
         post?: never;
@@ -715,6 +733,369 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/wishlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listWishlist"];
+        put?: never;
+        post: operations["createWishlistEntry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/wishlist/{entryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["deleteWishlistEntry"];
+        options?: never;
+        head?: never;
+        patch: operations["updateWishlistEntry"];
+        trace?: never;
+    };
+    "/users/{userId}/wishlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        /** @description What this user wants; matchCount counts YOUR available items that match. */
+        get: operations["listUserWishlist"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/tradeable-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Your trade list — across all collections. */
+        get: operations["listMyTradeableItems"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/{userId}/tradeable-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        /** @description What you can ask this user for in a trade. */
+        get: operations["listUserTradeableItems"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/matches/suggested": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Direct trade matches with other users (no multi-party chains yet). Only available items count (open to trade, not locked). */
+        get: operations["listSuggestedMatches"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trades": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listTrades"];
+        put?: never;
+        post: operations["proposeTrade"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trades/action-count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description For the Trades tab badge. */
+        get: operations["getTradeActionCount"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trades/{tradeId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tradeId: components["parameters"]["TradeId"];
+            };
+            cookie?: never;
+        };
+        /** @description Participants only (404 for anyone else). */
+        get: operations["getTrade"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trades/{tradeId}/counter": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tradeId: components["parameters"]["TradeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Proposes new terms (your turn only; 409 not_your_turn otherwise). They must differ from the current ones (400). Afterwards it's the partner's turn and the expiry restarts. */
+        post: operations["counterTrade"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trades/{tradeId}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tradeId: components["parameters"]["TradeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Accepts the current terms (your turn only). Locks every item in them (see Item.activeTradeId) and expires every other open offer that includes any of them (closedReason items_unavailable). 409 offer_changed if versionId isn't the current version; 409 item_unavailable if an item can't be traded any more. */
+        post: operations["acceptTrade"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trades/{tradeId}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tradeId: components["parameters"]["TradeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Turns down the current terms (your turn only). Idempotent. */
+        post: operations["declineTrade"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trades/{tradeId}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tradeId: components["parameters"]["TradeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Takes back your own offer/counteroffer while the partner hasn't answered it. Idempotent. */
+        post: operations["withdrawTrade"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trades/{tradeId}/proof-photos/upload-url": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tradeId: components["parameters"]["TradeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Step 1 of confirming receipt: upload a photo of the items you received (same pre-signed flow as item photos), then POST confirm-received. Only while accepted and not yet confirmed by you. */
+        post: operations["createTradeProofUploadTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trades/{tradeId}/confirm-received": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tradeId: components["parameters"]["TradeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description "I received their items", with the proof photo. When both sides have confirmed, the trade completes and what each side gave is removed from their collection. Idempotent. */
+        post: operations["confirmTradeReceived"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trades/{tradeId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tradeId: components["parameters"]["TradeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Calls off an accepted trade, with a reason. Only before YOU confirmed receipt (409 already_confirmed after — report a problem instead). Unlocks the items. Idempotent. */
+        post: operations["cancelTrade"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trades/{tradeId}/rating": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tradeId: components["parameters"]["TradeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Rate your partner once a trade is completed. Once per trade, can't be changed (409 already_rated). */
+        post: operations["rateTrade"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Report a user, item, post, comment or trade to the moderators. Only things you can see (404 otherwise); not your own. Reporting the same target again while your report is open returns that report (200). */
+        post: operations["createReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/{userId}/block": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Blocking hides each of you from the other in feeds, comments, search, follower lists, notifications and matches; you disappear for them entirely (your profile is 404 to them). It removes follows both ways, silently expires open offers between you (closedReason blocked) and prevents new follows and offers (409 blocked). Accepted trades carry on so they can still be completed, cancelled or reported. Idempotent. */
+        put: operations["blockUser"];
+        post?: never;
+        /** @description Idempotent. Follows and expired offers don't come back. */
+        delete: operations["unblockUser"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/blocks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listBlockedUsers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -871,6 +1252,8 @@ export interface components {
             conditionGrade: components["schemas"]["ConditionGrade"] | null;
             estimatedValue?: number | null;
             isOpenToTrade: boolean;
+            /** @description Set (for the owner only; null for everyone else) while the item is part of an accepted, unfinished trade. Such an item is locked: it can't be deleted, moved to another collection or taken off trade, and its collection can't be made private, untradeable or deleted (409 `item_in_trade`). Optional because the app creates items locally before the server has seen them. */
+            activeTradeId?: string | null;
             /** @description At most one entry per category; categories belong to the item's collection. */
             tags?: components["schemas"]["ItemTag"][];
             photos?: components["schemas"]["ItemPhoto"][];
@@ -975,6 +1358,12 @@ export interface components {
             /** @description Whether the current user follows this user. Always false for yourself. */
             isFollowing: boolean;
             isMe: boolean;
+            /** @description Whether the current user has blocked this user. */
+            isBlocked: boolean;
+            /** @description Average trade rating received (1-5, one decimal); null until rated at least once. */
+            ratingAverage: number | null;
+            ratingCount: number;
+            completedTradeCount: number;
             /** Format: date-time */
             createdAt: string;
         };
@@ -1080,16 +1469,23 @@ export interface components {
             /** @description Pass as ?cursor= for the next page; null on the last page. */
             nextCursor: string | null;
         };
-        /** @enum {string} */
-        NotificationType: "post_reaction" | "post_comment" | "new_follower";
-        /** @description The app builds the sentence from `type` + `actor` (so it's localized); `preview` is the comment text / post excerpt to quote, if any. */
+        /**
+         * @description trade_* notifications set `tradeId` and link to hoardr://trades/{id}. The actor is the trade partner (for trade_expired too). trade_confirmed = the partner confirmed receiving your items; trade_completed = both sides have now confirmed. match_found = the actor just listed an item matching your wishlist (`preview` is its title; link hoardr://matches). An app that doesn't know a type should still show the row and follow its link.
+         * @enum {string}
+         */
+        NotificationType: "post_reaction" | "post_comment" | "new_follower" | "trade_offer_received" | "trade_countered" | "trade_accepted" | "trade_declined" | "trade_withdrawn" | "trade_expired" | "trade_confirmed" | "trade_completed" | "trade_cancelled" | "trade_rated" | "match_found";
+        /** @description The app builds the sentence from `type` + `actor` (so it's localized); `preview` is the text to quote, if any: the comment, a post excerpt, a trade offer's message, a cancellation reason, a rating comment, or the matching item's title. Notifications from users blocked either way are left out. */
         Notification: {
             id: string;
             type: components["schemas"]["NotificationType"];
             actor: components["schemas"]["UserSummary"];
             postId: string | null;
+            /** @description Set for trade_* types. */
+            tradeId: string | null;
             /** @description Set for post_reaction. */
             reaction?: components["schemas"]["ReactionType"] | null;
+            /** @description Set for trade_rated. */
+            rating?: number | null;
             preview: string | null;
             /** @description In-app deep link to open on tap, e.g. hoardr://posts/{id} or hoardr://users/{id}. Push payloads carry the same value in data.link. */
             link: string;
@@ -1120,17 +1516,290 @@ export interface components {
             title: string;
             photoUrl: string | null;
         };
-        /** @description A completed trade, from the profile owner's side. Placeholder shape until Phase C defines trades fully; the mock seeds a few. */
+        /** @description A completed trade, from the profile owner's side. Items are as they were when the trade was agreed (they've left the giver's collection since). `id` is the trade's id (but only participants can open GET /trades/{id}). */
         TradeHistoryEntry: {
             id: string;
             partner: components["schemas"]["UserSummary"];
             gave: components["schemas"]["TradeHistoryItem"][];
             received: components["schemas"]["TradeHistoryItem"][];
+            /** @description The rating the partner gave the profile owner for this trade, if any. */
+            rating: components["schemas"]["TradeRating"] | null;
             /** Format: date-time */
             completedAt: string;
         };
         TradeHistoryPage: {
             data: components["schemas"]["TradeHistoryEntry"][];
+            /** @description Pass as ?cursor= for the next page; null on the last page. */
+            nextCursor: string | null;
+        };
+        CatalogItemList: {
+            data: components["schemas"]["CatalogItem"][];
+        };
+        /** @enum {string} */
+        WishlistPriority: "high" | "normal" | "low";
+        /** @description Wishlists are public — anyone (who isn't blocked) can see what you want. */
+        WishlistEntry: {
+            id: string;
+            catalogItemId: string | null;
+            catalogItem: components["schemas"]["CatalogItem"] | null;
+            /** @description The catalog entry's name for catalog wants; otherwise what the user typed. */
+            title: string;
+            priority: components["schemas"]["WishlistPriority"];
+            notes: string | null;
+            /** @description On your own wishlist: how many items others have open to trade (and not locked in a trade) that match this want. On someone else's: how many of YOUR available items match it. */
+            matchCount: number;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        /** @description Sorted by priority (high first), then newest first. */
+        WishlistEntryList: {
+            data: components["schemas"]["WishlistEntry"][];
+        };
+        /** @description Exactly one of catalogItemId / title. Wanting the same thing twice (same catalog entry, or the same title once normalised) is a 409 `already_wanted` with details.wishlistEntryId. */
+        CreateWishlistEntryRequest: {
+            /**
+             * Format: uuid
+             * @description Optional client-generated id (UUID). Makes the request idempotent: repeating a create with the same id returns the existing entry (200).
+             */
+            id?: string;
+            catalogItemId?: string | null;
+            title?: string | null;
+            /** @default normal */
+            priority: components["schemas"]["WishlistPriority"];
+            notes?: string | null;
+        };
+        /** @description Partial update. `title` only for free-text wants (catalog wants use the catalog's name). */
+        UpdateWishlistEntryRequest: {
+            title?: string;
+            priority?: components["schemas"]["WishlistPriority"];
+            notes?: string | null;
+        };
+        /** @description A UserSummary plus what you'd want to know before trading with them. */
+        TradePartner: {
+            id: string;
+            displayName: string;
+            avatarUrl: string | null;
+            /** @description 1-5, one decimal; null until rated. */
+            ratingAverage: number | null;
+            ratingCount: number;
+            completedTradeCount: number;
+        };
+        /** @description An item as part of trade terms. Inside a trade it's a SNAPSHOT of the item when those terms were proposed (so the terms can't change under anyone), plus two live flags. In lists of tradeable items it's the item as it is now. */
+        TradeItem: {
+            /** @description The item's id (the item may no longer exist). */
+            id: string;
+            title: string;
+            conditionGrade: components["schemas"]["ConditionGrade"] | null;
+            estimatedValue: number | null;
+            /** @description First approved photo. */
+            photoUrl: string | null;
+            /** @description Whether the item can still be traded here: it exists, is still open to trade in a public, tradeable collection, and isn't locked by another accepted trade. Only false in the current terms of a proposed trade (accepting then fails with item_unavailable), or for locked items in tradeable-item lists. Always true in past versions and once a trade is accepted or closed. */
+            isAvailable: boolean;
+            /** @description True if the owner has edited the item's title or condition since these terms were proposed — the app should point this out before anyone accepts. */
+            isChanged: boolean;
+        };
+        /** @description Items open to trade (in public, tradeable collections), newest first — locked ones included with isAvailable = false. */
+        TradeItemList: {
+            data: components["schemas"]["TradeItem"][];
+        };
+        MatchedItem: {
+            item: components["schemas"]["TradeItem"];
+            /** @description The want this item matches (yours in theyHave, theirs in youHave). */
+            wishlistEntryId: string;
+            wantTitle: string;
+            /**
+             * @description catalog = same catalog entry; title = similar titles (see similarity).
+             * @enum {string}
+             */
+            matchKind: "catalog" | "title";
+            /** @description 1 for catalog matches; ≥ 0.5 for title matches. */
+            similarity: number;
+        };
+        /** @description A direct (2-party) trade opportunity with one other user. */
+        Match: {
+            user: components["schemas"]["TradePartner"];
+            /** @description Their available items that match your wishlist, best match first. */
+            theyHave: components["schemas"]["MatchedItem"][];
+            /** @description Your available items that match their wishlist, best match first. */
+            youHave: components["schemas"]["MatchedItem"][];
+            /** @description Both lists are non-empty. */
+            isMutual: boolean;
+        };
+        /** @description Mutual matches first, then by total similarity. Users blocked either way are left out. */
+        MatchList: {
+            data: components["schemas"]["Match"][];
+        };
+        /**
+         * @description proposed: being negotiated (offer + counteroffers). accepted: terms agreed, items locked, waiting for both sides to confirm receipt. completed: both confirmed; the items left their givers' collections. declined / withdrawn: closed by a participant before acceptance. expired: see closedReason. cancelled: an accepted trade called off before completion (see cancellation).
+         * @enum {string}
+         */
+        TradeStatus: "proposed" | "accepted" | "completed" | "declined" | "withdrawn" | "expired" | "cancelled";
+        /** @enum {string} */
+        TradeAction: "accept" | "counter" | "decline" | "withdraw" | "confirm_received" | "cancel" | "rate";
+        /** @description One set of terms — the original offer (number 1) or a counteroffer. */
+        TradeVersion: {
+            id: string;
+            number: number;
+            /** @enum {string} */
+            by: "you" | "partner";
+            youGive: components["schemas"]["TradeItem"][];
+            youGet: components["schemas"]["TradeItem"][];
+            message: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        TradeConfirmation: {
+            /** Format: date-time */
+            confirmedAt: string;
+            /** @description The proof photo. Your own is always shown; your partner's only once moderation approves it. */
+            photoUrl: string | null;
+        };
+        TradeRating: {
+            score: number;
+            comment: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        /** @description The whole life of a trade, from the first offer to the ratings. Proposed offers expire 14 days after the latest version (closedReason timed_out). */
+        Trade: {
+            id: string;
+            partner: components["schemas"]["TradePartner"];
+            status: components["schemas"]["TradeStatus"];
+            /** @description The current terms (= the latest version's). */
+            youGive: components["schemas"]["TradeItem"][];
+            youGet: components["schemas"]["TradeItem"][];
+            /** @description Oldest first; the last one is the current terms. */
+            versions: components["schemas"]["TradeVersion"][];
+            /** @description Send this as versionId to accept. */
+            currentVersionId: string;
+            /**
+             * @description Who has to respond next while proposed (whoever didn't write the current version); null otherwise.
+             * @enum {string|null}
+             */
+            turn: "you" | "partner" | null;
+            /** @description Proposed and your turn, or accepted and you haven't confirmed receipt yet. */
+            needsYou: boolean;
+            /** @description What you can do now — the app shows exactly these. proposed + your turn: accept, counter, decline; proposed + their turn: withdraw; accepted, not yet confirmed by you: confirm_received, cancel; completed, not yet rated by you: rate. */
+            allowedActions: components["schemas"]["TradeAction"][];
+            /**
+             * @description Who declined, withdrew or cancelled.
+             * @enum {string|null}
+             */
+            closedBy: "you" | "partner" | null;
+            /**
+             * @description Why it expired: nobody answered within 14 days; some of its items went into another accepted trade; or one side blocked the other.
+             * @enum {string|null}
+             */
+            closedReason: "timed_out" | "items_unavailable" | "blocked" | null;
+            confirmations: {
+                you: components["schemas"]["TradeConfirmation"] | null;
+                partner: components["schemas"]["TradeConfirmation"] | null;
+            };
+            cancellation: {
+                /** @enum {string} */
+                by: "you" | "partner";
+                reason: string;
+                /** Format: date-time */
+                cancelledAt: string;
+            } | null;
+            ratings: {
+                /** @description The rating you gave. */
+                you: components["schemas"]["TradeRating"] | null;
+                /** @description The rating your partner gave you. */
+                partner: components["schemas"]["TradeRating"] | null;
+            };
+            /**
+             * Format: date-time
+             * @description While proposed.
+             */
+            expiresAt: string | null;
+            /** Format: date-time */
+            acceptedAt: string | null;
+            /** Format: date-time */
+            completedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        TradePage: {
+            data: components["schemas"]["Trade"][];
+            /** @description Pass as ?cursor= for the next page; null on the last page. */
+            nextCursor: string | null;
+        };
+        /** @description 1-20 distinct item ids per side. Your items must be yours, theirs must be theirs; all must be open to trade in public, tradeable collections and not locked by another accepted trade (otherwise 409 item_unavailable, details.itemIds lists the offending ones). */
+        TradeTermsRequest: {
+            youGive: string[];
+            youGet: string[];
+            message?: string | null;
+        };
+        ProposeTradeRequest: components["schemas"]["TradeTermsRequest"] & {
+            /**
+             * Format: uuid
+             * @description Optional client-generated id (UUID) — becomes the trade's id. Makes the request idempotent: repeating it returns the existing trade (200).
+             */
+            id?: string;
+            partnerId: string;
+        };
+        CounterTradeRequest: components["schemas"]["TradeTermsRequest"] & {
+            /**
+             * Format: uuid
+             * @description Optional client-generated id (UUID) — becomes the new version's id. Repeating it returns the trade unchanged (200).
+             */
+            id?: string;
+        };
+        AcceptTradeRequest: {
+            /** @description The version you're accepting — the trade's currentVersionId as you saw it. If the terms have changed since, it's a 409 offer_changed (details.currentVersionId) so nobody accepts terms they didn't see. Accepting again with the same versionId returns the trade (200). */
+            versionId: string;
+        };
+        ConfirmReceivedRequest: {
+            /** @description From POST /trades/{tradeId}/proof-photos/upload-url, after uploading the photo. Required — no confirmation without proof. */
+            photoKey: string;
+        };
+        CancelTradeRequest: {
+            /** @description Shown to the partner and kept on the trade. */
+            reason: string;
+        };
+        RateTradeRequest: {
+            score: number;
+            comment?: string | null;
+        };
+        TradeActionCount: {
+            /** @description Trades where needsYou is true. */
+            count: number;
+        };
+        /** @enum {string} */
+        ReportTargetType: "user" | "item" | "post" | "comment" | "trade";
+        /** @enum {string} */
+        ReportReason: "spam" | "scam" | "offensive" | "harassment" | "inappropriate_photo" | "counterfeit" | "other";
+        CreateReportRequest: {
+            /**
+             * Format: uuid
+             * @description Optional client-generated id (UUID); repeating it returns the existing report (200).
+             */
+            id?: string;
+            targetType: components["schemas"]["ReportTargetType"];
+            targetId: string;
+            reason: components["schemas"]["ReportReason"];
+            /** @description Required when reason is other. */
+            details?: string | null;
+        };
+        Report: {
+            id: string;
+            targetType: components["schemas"]["ReportTargetType"];
+            targetId: string;
+            reason: components["schemas"]["ReportReason"];
+            details: string | null;
+            /**
+             * @description Moderators resolve reports; the app only ever creates them.
+             * @enum {string}
+             */
+            status: "open" | "resolved";
+            /** Format: date-time */
+            createdAt: string;
+        };
+        BlockedUserPage: {
+            data: components["schemas"]["UserSummary"][];
             /** @description Pass as ?cursor= for the next page; null on the last page. */
             nextCursor: string | null;
         };
@@ -1154,6 +1823,24 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description The request conflicts with the current state; error.code says how: item_in_trade, item_unavailable, offer_changed, not_your_turn, trade_closed, already_confirmed, already_rated, already_wanted, blocked, id_conflict. */
+        Conflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The trade, as it is now */
+        TradeResponse: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Trade"];
+            };
+        };
     };
     parameters: {
         /** @description Opaque; the nextCursor of the previous page. Omit for the first page. */
@@ -1161,6 +1848,7 @@ export interface components {
         Limit: number;
         UserId: string;
         PostId: string;
+        TradeId: string;
     };
     requestBodies: never;
     headers: never;
@@ -1433,6 +2121,15 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            /** @description item_in_trade — it holds items locked by an accepted trade */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     updateCollection: {
@@ -1477,7 +2174,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Name already used by another of the user's collections */
+            /** @description collection_name_taken (name already used by another of the user's collections), or item_in_trade (making it private or untradeable while it holds items locked by an accepted trade) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2030,6 +2727,15 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            /** @description item_in_trade — the item is locked by an accepted trade */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     updateItem: {
@@ -2058,6 +2764,15 @@ export interface operations {
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description item_in_trade — moving a locked item or taking it off trade */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2207,6 +2922,29 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+        };
+    };
+    searchCatalog: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Matching catalog entries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogItemList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
         };
     };
     getMe: {
@@ -2490,6 +3228,15 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
+            /** @description blocked — you've blocked this user */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     unfollowUser: {
@@ -2951,6 +3698,613 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    listWishlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Your wishlist */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WishlistEntryList"];
+                };
+            };
+        };
+    };
+    createWishlistEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateWishlistEntryRequest"];
+            };
+        };
+        responses: {
+            /** @description Replay of an earlier create with the same id; returns the existing entry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WishlistEntry"];
+                };
+            };
+            /** @description Added */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WishlistEntry"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    deleteWishlistEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateWishlistEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateWishlistEntryRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WishlistEntry"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    listUserWishlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Their wishlist */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WishlistEntryList"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listMyTradeableItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Your items open to trade */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradeItemList"];
+                };
+            };
+        };
+    };
+    listUserTradeableItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Their items open to trade */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradeItemList"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listSuggestedMatches: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Matches, mutual first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatchList"];
+                };
+            };
+        };
+    };
+    listTrades: {
+        parameters: {
+            query: {
+                /** @description action = needsYou (your turn to respond, or accepted and you haven't confirmed receipt); waiting = open but waiting on your partner; closed = completed, declined, withdrawn, expired or cancelled. Every trade is in exactly one box. */
+                box: "action" | "waiting" | "closed";
+                /** @description Opaque; the nextCursor of the previous page. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Your trades, most recently updated first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradePage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+        };
+    };
+    proposeTrade: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposeTradeRequest"];
+            };
+        };
+        responses: {
+            /** @description Replay of an earlier proposal with the same id; returns the existing trade */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Trade"];
+                };
+            };
+            /** @description Offer sent */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Trade"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            /** @description Partner not found (or has blocked you) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: components["responses"]["Conflict"];
+        };
+    };
+    getTradeActionCount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Number of trades that need you */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradeActionCount"];
+                };
+            };
+        };
+    };
+    getTrade: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tradeId: components["parameters"]["TradeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["TradeResponse"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    counterTrade: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tradeId: components["parameters"]["TradeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CounterTradeRequest"];
+            };
+        };
+        responses: {
+            /** @description Replay of an earlier counter with the same id; returns the trade */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Trade"];
+                };
+            };
+            /** @description Counteroffer sent */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Trade"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    acceptTrade: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tradeId: components["parameters"]["TradeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptTradeRequest"];
+            };
+        };
+        responses: {
+            200: components["responses"]["TradeResponse"];
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    declineTrade: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tradeId: components["parameters"]["TradeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["TradeResponse"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    withdrawTrade: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tradeId: components["parameters"]["TradeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["TradeResponse"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    createTradeProofUploadTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tradeId: components["parameters"]["TradeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhotoUploadTicketRequest"];
+            };
+        };
+        responses: {
+            /** @description Pre-signed upload URL */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoUploadTicket"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    confirmTradeReceived: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tradeId: components["parameters"]["TradeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmReceivedRequest"];
+            };
+        };
+        responses: {
+            200: components["responses"]["TradeResponse"];
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    cancelTrade: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tradeId: components["parameters"]["TradeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelTradeRequest"];
+            };
+        };
+        responses: {
+            200: components["responses"]["TradeResponse"];
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    rateTrade: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tradeId: components["parameters"]["TradeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RateTradeRequest"];
+            };
+        };
+        responses: {
+            /** @description Rated */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Trade"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    createReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateReportRequest"];
+            };
+        };
+        responses: {
+            /** @description Your existing open report on this target (or a replay of the same id) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Report"];
+                };
+            };
+            /** @description Reported */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Report"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    blockUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Blocked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description You can't block yourself */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    unblockUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unblocked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description You can't block yourself */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listBlockedUsers: {
+        parameters: {
+            query?: {
+                /** @description Opaque; the nextCursor of the previous page. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Users you've blocked, most recent first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockedUserPage"];
+                };
             };
         };
     };

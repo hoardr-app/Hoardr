@@ -25,7 +25,7 @@ type Props = {
 /** A post: author, text, photo, the item it's about, and its reactions/comments. */
 export function PostCard({ post, onOpen, onDeleted }: Props) {
   const theme = useTheme();
-  const { t } = useTranslation(['feed', 'common']);
+  const { t } = useTranslation(['feed', 'common', 'safety']);
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const myId = useAuthStore(s => s.user?.id);
   const isMine = post.author.id === myId;
@@ -49,9 +49,19 @@ export function PostCard({ post, onOpen, onDeleted }: Props) {
       },
     ]);
   };
+  // Your post: delete it. Someone else's: report it.
+  const report = () =>
+    navigation.navigate('Report', {
+      targetType: 'post',
+      targetId: post.id,
+      subject: t('safety:subject.post', { name }),
+      user: { id: post.author.id, name },
+    });
   const showMore = () =>
     Alert.alert(t('actions.more'), undefined, [
-      { text: t('actions.deletePost'), style: 'destructive', onPress: confirmDelete },
+      isMine
+        ? { text: t('actions.deletePost'), style: 'destructive', onPress: confirmDelete }
+        : { text: t('safety:menu.reportPost'), onPress: report },
       { text: t('common:actions.cancel'), style: 'cancel' },
     ]);
 
@@ -72,13 +82,11 @@ export function PostCard({ post, onOpen, onDeleted }: Props) {
             {formatRelativeTime(post.createdAt)}
           </Text>
         </Pressable>
-        {isMine ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={t('actions.more')} onPress={showMore} hitSlop={theme.spacing.md} disabled={deletePost.isPending}>
-            <Text variant="title" color="secondary" style={{ paddingHorizontal: theme.spacing.xs }}>
-              ⋯
-            </Text>
-          </Pressable>
-        ) : null}
+        <Pressable accessibilityRole="button" accessibilityLabel={t('actions.more')} onPress={showMore} hitSlop={theme.spacing.md} disabled={deletePost.isPending}>
+          <Text variant="title" color="secondary" style={{ paddingHorizontal: theme.spacing.xs }}>
+            ⋯
+          </Text>
+        </Pressable>
       </View>
 
       {post.text ? (

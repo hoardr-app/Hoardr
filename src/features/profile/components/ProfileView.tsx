@@ -3,13 +3,16 @@ import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useTranslation } from 'react-i18next';
-import { Avatar, Button, ErrorState, Skeleton, Text } from '@shared/components';
+import { Avatar, Button, ErrorState, Skeleton, StarRating, Text } from '@shared/components';
 import { useTheme } from '@shared/theme/ThemeProvider';
 import { apiErrorMessage } from '@shared/api/errors';
 import type { RootStackParamList } from '@app/navigation/RootNavigator';
 import { CollectionRow } from '@features/collection/components/CollectionRow';
 import { useUserPosts } from '@features/feed/api';
 import { PostCard } from '@features/feed/components/PostCard';
+import { useAuthStore } from '@features/auth/store';
+import { useUserWishlist } from '@features/wishlist/api';
+import { WantRow } from '@features/wishlist/components/WantRow';
 import { useTradeHistory, useUserCollections, useUserProfile, type FollowListKind } from '../api';
 import { TradeHistoryCard } from './TradeHistoryCard';
 
@@ -56,12 +59,15 @@ function Stat({ value, label, onPress, a11y }: { value: number; label: string; o
  */
 export function ProfileView({ userId, action, children, footer }: Props) {
   const theme = useTheme();
-  const { t } = useTranslation(['profile', 'feed']);
+  const { t } = useTranslation(['profile', 'feed', 'wishlist']);
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const profile = useUserProfile(userId);
   const collections = useUserCollections(userId);
   const trades = useTradeHistory(userId);
   const posts = useUserPosts(userId);
+  // Your own wishlist lives on the Discover tab; here it's what others want.
+  const viewingSelf = useAuthStore(s => s.user?.id) === userId;
+  const wants = useUserWishlist(userId, { enabled: !viewingSelf });
 
   if (profile.isError && !profile.data) {
     return isNotFound(profile.error) ? (
@@ -74,7 +80,8 @@ export function ProfileView({ userId, action, children, footer }: Props) {
   const data = profile.data;
   const isMe = data?.isMe ?? false;
   const openFollowList = (kind: FollowListKind) => navigation.push('FollowList', { userId, kind });
-  const refresh = () => void Promise.all([profile.refetch(), collections.refetch(), posts.refetch(), trades.refetch()]);
+  const refresh = () =>
+    void Promise.all([profile.refetch(), collections.refetch(), posts.refetch(), trades.refetch(), ...(viewingSelf ? [] : [wants.refetch()])]);
 
   return (
     <ScrollView
@@ -92,6 +99,13 @@ export function ProfileView({ userId, action, children, footer }: Props) {
               {data.bio}
             </Text>
           ) : null}
+          {/* Trust before trading: how others rated them, and how much they've traded. */}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm }}>
+            <StarRating value={data.ratingAverage} count={data.ratingCount} />
+            <Text variant="caption" color="secondary">
+              {t('header.trades', { count: data.completedTradeCount })}
+            </Text>
+          </View>
           <View style={{ flexDirection: 'row', gap: theme.spacing.lg }}>
             <Stat value={data.postCount} label={t('header.postsLabel')} a11y={t('header.posts', { count: data.postCount })} />
             <Stat
@@ -157,6 +171,23 @@ export function ProfileView({ userId, action, children, footer }: Props) {
           <Text color="secondary">{isMe ? t('sections.noCollectionsMine') : t('sections.noCollections')}</Text>
         )}
       </View>
+
+      {viewingSelf ? null : (
+        <View style={{ gap: theme.spacing.md }}>
+          <Text variant="title" accessibilityRole="header">
+            {t('wishlist:profile.heading')}
+          </Text>
+          {wants.isPending ? (
+            <Skeleton height={56} />
+          ) : wants.isError && !wants.data ? (
+            <Text color="danger">{apiErrorMessage(wants.error)}</Text>
+          ) : wants.data?.length ? (
+            wants.data.map(entry => <WantRow key={entry.id} entry={entry} variant="theirs" />)
+          ) : (
+            <Text color="secondary">{t('wishlist:profile.none')}</Text>
+          )}
+        </View>
+      )}
 
       <View style={{ gap: theme.spacing.md }}>
         <Text variant="title" accessibilityRole="header">
