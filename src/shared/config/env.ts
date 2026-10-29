@@ -29,4 +29,10 @@ export const env = {
   googleWebClientId:
     process.env.GOOGLE_WEB_CLIENT_ID || '214288095677-u31f4mm1e9msdlmtbll8iho154mepihs.apps.googleusercontent.com',
   googleIosClientId: process.env.GOOGLE_IOS_CLIENT_ID || null,
+  // Where the server's share links point (ShareLink.url = <this>/<token>);
+  // must match the backend's setting (the mock's SHARE_BASE_URL). The app
+  // opens these links itself — once the domain really exists and verifies
+  // the app (Android App Links / iOS Universal Links), also when tapped
+  // outside the app. See docs/FRONTEND_PLAN.md, Phase D6.
+  shareLinkBaseUrl: (process.env.SHARE_LINK_BASE_URL || 'https://hoardr.app/c').replace(/\/+$/, ''),
 };

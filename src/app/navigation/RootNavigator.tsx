@@ -13,6 +13,7 @@ import { PhotoCaptureScreen } from '@features/collection/screens/PhotoCaptureScr
 import { TagCategoriesScreen } from '@features/collection/screens/TagCategoriesScreen';
 import { PublicCollectionScreen } from '@features/collection/screens/PublicCollectionScreen';
 import { PublicItemScreen } from '@features/collection/screens/PublicItemScreen';
+import { SharedCollectionScreen } from '@features/collection/screens/SharedCollectionScreen';
 import type { ItemPrefill } from '@features/collection/types';
 import { PostDetailScreen } from '@features/feed/screens/PostDetailScreen';
 import { PostComposerScreen } from '@features/feed/screens/PostComposerScreen';
@@ -69,6 +70,8 @@ export type RootStackParamList = {
   /** Someone else's public collection / item: read-only. */
   PublicCollection: { collectionId: string };
   PublicItem: { itemId: string };
+  /** A share link: resolves `token`, then becomes the collection's screen. */
+  SharedCollection: { token: string };
   UserProfile: { userId: string };
   EditProfile: undefined;
   AvatarCapture: undefined;
@@ -157,6 +160,7 @@ export function RootNavigator() {
               <Stack.Screen name="ItemForm" component={ItemFormScreen} options={{ title: t('titles.addItem') }} />
               <Stack.Screen name="PublicCollection" component={PublicCollectionScreen} options={{ title: '' }} />
               <Stack.Screen name="PublicItem" component={PublicItemScreen} options={{ title: '' }} />
+              <Stack.Screen name="SharedCollection" component={SharedCollectionScreen} options={{ title: '' }} />
               <Stack.Screen name="UserProfile" component={UserProfileScreen} options={{ title: '' }} />
               <Stack.Screen name="EditProfile" component={EditProfileScreen} options={{ title: t('profile:titles.editProfile') }} />
               <Stack.Screen name="FollowList" component={FollowListScreen} options={{ title: '' }} />

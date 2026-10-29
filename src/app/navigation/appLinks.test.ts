@@ -46,5 +46,12 @@ test('badge, group and event links open the right screens', () => {
   expect(routeOf('/badges/first_event')).toMatchObject({ name: 'BadgeDetail', params: { badgeId: 'first_event' } });
   expect(routeOf('/groups/g1')).toMatchObject({ name: 'GroupDetail', params: { groupId: 'g1' } });
   expect(routeOf('/events/e1')).toMatchObject({ name: 'EventDetail', params: { eventId: 'e1' } });
+  expect(routeOf('/share/tok123')).toMatchObject({ name: 'SharedCollection', params: { token: 'tok123' } });
   expect(routeOf('/discover/groups')).toMatchObject({ name: 'Main', nested: 'Discover', nestedParams: { segment: 'groups' } });
+});
+
+test('https share links are ours and open the shared collection', () => {
+  expect(pathFromAppLink('https://hoardr.app/c/tok123')).toBe('/share/tok123');
+  expect(pathFromAppLink('hoardr://share/tok123')).toBe('/share/tok123');
+  expect(pathFromAppLink('https://example.com/c/tok123')).toBeNull();
 });

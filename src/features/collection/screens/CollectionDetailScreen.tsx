@@ -12,6 +12,7 @@ import { applyView, sanitizeViewOptions, tagLabelsFor } from '../itemView';
 import { useCollectionUiStore, useViewOptions } from '../store';
 import { useTagCategories } from '../tagsApi';
 import { CollectionStatsCard } from '../components/CollectionStatsCard';
+import { ShareCollectionCard } from '../components/ShareCollectionCard';
 import { CollectionBadges } from '../components/CollectionBadges';
 import { ItemGridTile, ItemListRow } from '../components/ItemCards';
 import { ViewOptionsSheet, type ViewOptionsSection } from '../components/ViewOptionsSheet';
@@ -114,6 +115,7 @@ export function CollectionDetailScreen({ navigation, route }: Props) {
       <SyncStatusBanner />
       {collection.data ? <CollectionBadges collection={collection.data} /> : null}
       <CollectionStatsCard collectionId={collectionId} />
+      {collection.data ? <ShareCollectionCard collection={collection.data} /> : null}
       <View style={{ flexDirection: 'row', gap: theme.spacing.md }}>
         <View style={{ flex: 1 }}>
           <Button label={t('detail.scanBarcode')} onPress={() => navigation.navigate('BarcodeScanner', { collectionId })} />
