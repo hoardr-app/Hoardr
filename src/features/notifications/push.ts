@@ -17,7 +17,9 @@ import { apiClient } from '@shared/api/client';
 import { openAppLink, pathFromAppLink } from '@app/navigation/appLinks';
 import { tradeKeys } from '@features/trades/api';
 import { wishlistKeys } from '@features/wishlist/api';
-import { onBeforeSignOut } from '@features/auth/store';
+import { onBeforeSignOut, useAuthStore } from '@features/auth/store';
+import { badgeKeys } from '@features/badges/api';
+import { eventKeys } from '@features/groups/api';
 import { useBanner } from './banner';
 import { notificationKeys } from './api';
 
@@ -91,6 +93,10 @@ function refreshForMessage(queryClient: QueryClient, message: RemoteMessage) {
     void queryClient.invalidateQueries({ queryKey: tradeKeys.trade(tradeId) });
   }
   if (path?.startsWith('/discover/matches')) void queryClient.invalidateQueries({ queryKey: wishlistKeys.matches });
+  const myId = useAuthStore.getState().user?.id;
+  if (path?.startsWith('/badges/') && myId) void queryClient.invalidateQueries({ queryKey: badgeKeys.user(myId) });
+  // A new event or a reminder: the event and the lists it's in.
+  if (path?.startsWith('/events/')) void queryClient.invalidateQueries({ queryKey: eventKeys.all });
 }
 
 function openMessage(message: RemoteMessage | null) {

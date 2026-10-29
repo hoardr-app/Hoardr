@@ -354,7 +354,12 @@ Contract-first, same as Phases A–C: D1 lands the whole Phase D contract + mock
   - Blocking also drops the person from cached group members, event attendees and events they created, then refetches groups and events.
   - `apiErrorCode(error)` in `shared/api/errors.ts` (the generic form of `tradeErrorCode`). Persisted-cache `buster` → `v5-growth`.
   - The i18n namespaces (`badges`, `groups`, `events`) and deep links come with their screens (D3–D6).
-- **D3 — Badges**: badge row on profiles, badge detail screen, inbox wording + push refresh for `badge_earned`.
+- **D3 — Badges** ✅ (tests only — not yet tried on a device). `features/badges` (`badges` i18n namespace):
+  - **On every profile** (`ProfileBadges` in `ProfileView`, under the header): the earned badges as a horizontal row of medallions (`BadgeIcon`: the category's icon on the brand colour once earned, muted with a lock until then — decorative, the name is always next to it). Your own adds "N of 10 earned" and **All badges**; others' lists only hold what they've earned. Pull-to-refresh refreshes badges too.
+  - **`BadgesScreen`** (route `Badges: { userId }`): Earned / Still to earn grids; unearned ones show "9 of 10".
+  - **`BadgeDetailScreen`** (route `BadgeDetail: { badgeId, userId? }` — `userId` defaults to you): name, category, how to earn it, "Earned 3 Oct 2026" or "Not earned yet" with a progress bar. Deep link `hoardr://badges/:badgeId` (what `badge_earned` links to).
+  - **Names and descriptions are translated per badge id** (`badges:names.*`); a badge this app version doesn't know falls back to the server's English (`useBadgeText`).
+  - **Inbox**: "You earned a badge: See you there" (translated name; tap → the badge). A push with a `/badges/…` link refetches your badges; one with an `/events/…` link refetches events (for D5).
 - **D4 — Groups**: Discover › Groups (your groups, suggested, search), group screen (join/leave, members, group feed), create/edit group, posting to a group, report.
 - **D5 — Events**: events on the group screen, event screen with RSVP, create event, reminder notification.
 - **D6 — Share links**: "Share collection" / "Stop sharing" on your public collections (system share sheet), `share/:token` opens the public collection.

@@ -38,6 +38,7 @@ export const linking: LinkingOptions<RootStackParamList> = {
       PostDetail: 'posts/:postId',
       TradeDetail: 'trades/:tradeId',
       Notifications: 'notifications',
+      BadgeDetail: 'badges/:badgeId',
       Auth: {
         screens: {
           Login: 'login',

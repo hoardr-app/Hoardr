@@ -33,11 +33,4 @@ export function useUserBadges(userId: string) {
   });
 }
 
-/** Your own copy of one badge (earned or not), for the badge screen. */
-export function useMyBadge(badgeId: string) {
-  const myId = useAuthStore(s => s.user?.id) ?? '';
-  const badges = useUserBadges(myId);
-  return { ...badges, badge: badges.data?.find(b => b.badge.id === badgeId) };
-}
-
 export const isEarned = (badge: UserBadge) => badge.earnedAt !== null;

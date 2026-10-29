@@ -9,6 +9,7 @@ import { formatRelativeTime } from '@shared/utils/format';
 import type { RootStackParamList } from '@app/navigation/RootNavigator';
 import { pathFromAppLink } from '@app/navigation/appLinks';
 import { REACTION_EMOJI } from '@features/feed/api';
+import { useBadgeText } from '@features/badges/components/BadgeTile';
 import { useMarkRead, useNotifications, type Notification } from '../api';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Notifications'>;
@@ -16,6 +17,7 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Notifications'>;
 /** The sentence for a notification, built here (not by the server) so it's translated. */
 function useSentence() {
   const { t } = useTranslation('notifications');
+  const badgeText = useBadgeText();
   return (n: Notification) => {
     const name = n.actor.displayName;
     switch (n.type) {
@@ -47,6 +49,9 @@ function useSentence() {
         return t('tradeRated', { name, score: n.rating ?? '' });
       case 'match_found':
         return t('matchFound', { name });
+      case 'badge_earned':
+        // The badge's name in this app's language when it's one we know; the server's otherwise.
+        return t('badgeEarned', { badge: badgeText.name({ id: n.badgeId ?? '', name: n.preview ?? '' }) });
       default:
         return t('other', { name });
     }

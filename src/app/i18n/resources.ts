@@ -9,6 +9,7 @@ import { notificationsEn } from '@features/notifications/strings.en';
 import { tradesEn } from '@features/trades/strings.en';
 import { wishlistEn } from '@features/wishlist/strings.en';
 import { safetyEn } from '@features/safety/strings.en';
+import { badgesEn } from '@features/badges/strings.en';
 import { appEn } from './app.en';
 
 // Every string table, by language and namespace. The `en` tables are the
@@ -28,6 +29,7 @@ export const resources = {
     trades: tradesEn,
     wishlist: wishlistEn,
     safety: safetyEn,
+    badges: badgesEn,
   },
 } as const;
 

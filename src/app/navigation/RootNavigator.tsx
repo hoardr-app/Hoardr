@@ -29,6 +29,8 @@ import { ReportScreen } from '@features/safety/screens/ReportScreen';
 import { BlockedUsersScreen } from '@features/safety/screens/BlockedUsersScreen';
 import type { ReportTargetType } from '@features/safety/api';
 import { WantFormScreen, type WantPrefill } from '@features/wishlist/screens/WantFormScreen';
+import { BadgesScreen } from '@features/badges/screens/BadgesScreen';
+import { BadgeDetailScreen } from '@features/badges/screens/BadgeDetailScreen';
 import type { FollowListKind } from '@features/profile/api';
 import { AvatarCaptureScreen } from '@features/profile/screens/AvatarCaptureScreen';
 import { EditProfileScreen } from '@features/profile/screens/EditProfileScreen';
@@ -85,6 +87,10 @@ export type RootStackParamList = {
   BlockedUsers: undefined;
   /** Edit a want, or add one (optionally with what the barcode scanner found). */
   WantForm: { entryId: string } | { prefill?: WantPrefill } | undefined;
+  /** All of a user's badges (yours: with the ones still to earn). */
+  Badges: { userId: string };
+  /** One badge; `userId` defaults to you (links). */
+  BadgeDetail: { badgeId: string; userId?: string };
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -100,7 +106,7 @@ function SplashScreen() {
 
 export function RootNavigator() {
   const theme = useTheme();
-  const { t } = useTranslation(['collections', 'profile', 'feed', 'notifications', 'trades', 'wishlist', 'safety']);
+  const { t } = useTranslation(['collections', 'profile', 'feed', 'notifications', 'trades', 'wishlist', 'safety', 'badges']);
   const status = useAuthStore(s => s.status);
   const hydrate = useAuthStore(s => s.hydrate);
 
@@ -152,6 +158,8 @@ export function RootNavigator() {
               <Stack.Screen name="Report" component={ReportScreen} options={{ title: t('safety:report.title'), presentation: 'modal' }} />
               <Stack.Screen name="BlockedUsers" component={BlockedUsersScreen} options={{ title: t('safety:block.listTitle') }} />
               <Stack.Screen name="WantForm" component={WantFormScreen} options={{ title: t('wishlist:form.addTitle') }} />
+              <Stack.Screen name="Badges" component={BadgesScreen} options={{ title: t('badges:listTitle') }} />
+              <Stack.Screen name="BadgeDetail" component={BadgeDetailScreen} options={{ title: t('badges:detailTitle') }} />
             </Stack.Group>
             <Stack.Group screenOptions={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }}>
               <Stack.Screen name="BarcodeScanner" component={BarcodeScannerScreen} />
