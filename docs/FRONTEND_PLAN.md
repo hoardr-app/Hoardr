@@ -31,7 +31,7 @@ Scope: the mobile app only (`C:\Users\ritti\AndroidStudioProjects\HoardrApp`). T
 
 **Phase C (§2) is implemented** — the trading core: wishlist and fuzzy-matched suggestions, trade offers with counteroffers, accepting, confirming receipt with proof photos, ratings, trade notifications, and reporting / blocking — and the full trade lifecycle was run on an Android emulator against the mock server. See "Phase C status" under §2.
 
-Not done yet: Phase D, the shelf/display-case customization UI, and Storybook/visual catalog for the design system.
+Not done yet: Phase D (badges, groups, events, share links — in progress), Phase E (shelf/display-case customization and trade chains — waits for real users), and Storybook/visual catalog for the design system.
 
 ### Glossary — the three dev-time processes (easy to mix up)
 - **Gradle** (`./gradlew assembleDebug` / `npm run android`'s build step): compiles native Kotlin/Java/C++ into the installed `.apk`. Only needs re-running when native code/dependencies change.
@@ -316,11 +316,39 @@ Done — C1–C9 above (each has its own notes), 245 Jest tests, `tsc` and `esli
 - Driving the other side of a trade from one device: `/dev/simulate` with `trade_propose` / `trade_counter` / `trade_accept` / `trade_decline` / `trade_withdraw` / `trade_confirm` / `trade_cancel` / `trade_rate` / `match` and `"actor": "<email>"` — see `mock-server/README.md` "Trading". Screens refresh on pull-to-refresh, on opening a trade, and on returning to the app (or instantly with real pushes).
 - The seed data gives the demo user an offer from Jonas waiting on them (3 versions), an offer to Mira, an accepted trade with Ana (Ana already confirmed, with a photo), a declined and a completed trade, and matches with everyone.
 
-### Phase D — Polish & growth features (maps to architecture Phase 6, v2)
-- Shelf/display-case drag-and-drop customization (Reanimated + Gesture Handler) — build this once the functional collection view has been validated with real users.
-- Groups, events, badges/milestones screens.
-- Shareable public collection page (deep-link + possibly a web fallback view, out of scope for the RN app itself).
-- Multi-party trade chain visualization — needs real design input once the backend's chain-detection output shape is finalized; don't build the UI speculatively.
+The original "Phase D — Polish & growth features" (architecture Phase 6, v2) was split in two (2026-10-29): what can be built and checked against the mock server goes in **Phase D**; what only makes sense once real people use the app goes in **Phase E**.
+
+### Phase D — Growth features, built against the mock (maps to architecture Phase 6, v2)
+- Badges / milestones, groups, events, and shareable public collection links.
+- All of it can be driven from one device the same way Phases B and C were: seeded users plus `/dev/simulate` play the other people.
+
+#### Phase D step plan
+Contract-first, same as Phases A–C: D1 lands the whole Phase D contract + mock before any screen. Each later step is demoable on its own.
+
+**Decisions this plan assumes:**
+- **Badges are defined and awarded by the server** (`GET /badges` catalog, `GET /users/{id}/badges`, a `badge_earned` notification); the app only shows them. Milestones are server rules (first item, 10/100 items, first trade, 5 trades, first 5★ rating, first post …), so a real backend can change them without an app release.
+- **Groups live on the Discover tab** as a third segment (Matches / Wants / **Groups**), not a sixth tab.
+- **Public groups only** for now: anyone can find, read and join a group. Private / invite-only groups add visibility and moderation rules (and blocking interactions) that aren't worth designing before real use.
+- **Group posts are ordinary posts with a `groupId`**: same `PostCard`, reactions, comments, reporting, composer. They show in the group's feed, not in the Following / Everyone feeds.
+- **Events belong to a group**; any member can create one. Location is **free text + city** — no maps (would need a native maps library and an API key). RSVP is going / not going.
+- **Share links**: the server issues an `https` URL per public collection (`POST /collections/{id}/share-link`, revocable). Inside the app the link resolves via `GET /share/{token}` to the public collection screen. The mock uses a placeholder host; real Android App Links / iOS Universal Links need a real domain (`assetlinks.json`, `apple-app-site-association`) and the web fallback page is a web/backend task — both noted, not built here.
+- **Writes are online-only** (like social and trading writes); your own groups / badges are persisted for offline reading, other people's data isn't (`['public', …]` / `['users', …]` rules from Phase B).
+- **Out of scope for Phase D**: everything in Phase E, a real push end to end (needs the Firebase service-account key), Detox (pre-beta item, §6).
+
+**Steps:**
+- **D0 — Housekeeping**: the GitHub Actions CI workflow from §4 (`tsc`, `eslint`, `jest` on every PR) and the test files that keep Jest from exiting on their own (C5 notes).
+- **D1 — Contract + mock server**: badges, groups (list/search, create/edit, join/leave, members, group feed), events (per group, create, RSVP, reminder notification), share links, `group`/`event` as report targets, blocking applied to groups and events, new notification types, seed data and `/dev/simulate` actions. Regenerate `schema.ts`.
+- **D2 — Shared building blocks**: data hooks and query keys for each feature, i18n namespaces (`badges`, `groups`, `events`), deep links (`groups/:id`, `events/:id`, `share/:token`), persisted-cache `buster` bump.
+- **D3 — Badges**: badge row on profiles, badge detail screen, inbox wording + push refresh for `badge_earned`.
+- **D4 — Groups**: Discover › Groups (your groups, suggested, search), group screen (join/leave, members, group feed), create/edit group, posting to a group, report.
+- **D5 — Events**: events on the group screen, event screen with RSVP, create event, reminder notification.
+- **D6 — Share links**: "Share collection" / "Stop sharing" on your public collections (system share sheet), `share/:token` opens the public collection.
+- **D7 — Verify**: run the Milestone 5 flow on the emulator, write "Phase D status".
+
+### Phase E — Features that need real users (maps to architecture Phase 6, v2)
+**To be implemented once there are real users testing the app** (the closed beta or later) — not before. Both features depend on things a mock and one test device can't give us:
+- **Shelf / display-case drag-and-drop customization** (Reanimated + Gesture Handler). The plan always said to build it after the functional collection view has been validated with real users, and the architecture doc flags it as the highest-risk UI (performance on low-end Android, and whether people want it at all). Outline for when it starts: a throwaway drag spike on Gesture Handler v3 (`ReorderableList` uses PanResponder because the drag libraries target GH2) profiled on a low-end device; then a read-only shelf view; then the editor (screen-reader alternative: "move to shelf N, position M"); then layout persistence through the outbox, with the grid/list view kept as the fallback.
+- **Multi-party trade chain visualization** — needs real design input and the backend's finalized chain-detection output; the architecture doc wants it validated with real users before building, and it only matters once there are enough active traders for chains to exist. Until then the inbox already shows unknown notification types ("New activity from …").
 
 ---
 
@@ -360,7 +388,8 @@ CI (GitHub Actions, per architecture doc §9.3): on every PR run `tsc --noEmit`,
 - **Milestone 2 (Phase A)**: a user can sign up, scan a barcode, see it resolved against the catalog, save it with a photo and condition grade, and see it in their collection list — against the mocked API, then re-verified against the real backend once Phase 2 backend work lands.
 - **Milestone 3 (Phase B)**: a user can post about a find, see others' posts in a feed, comment/react, and receive a push notification when someone interacts with their content.
 - **Milestone 4 (Phase C)**: two test accounts can complete a full trade — propose, counter, accept, mark complete with proof photo, rate each other — with reporting available throughout. This is the closed-beta gate from the architecture doc.
-- **Milestone 5 (Phase D)**: shelf customization, groups/events, and badges are live; app is feature-complete for public launch pending the architecture doc's Phase 5 hardening (load/security testing, store listing, phased rollout).
+- **Milestone 5 (Phase D)**: badges, groups/events and shareable collection links work against the mocked API — a user can earn a badge, join a group, post in it, RSVP to an event, and share a collection link that opens in the app.
+- **Milestone 6 (Phase E)**: shelf customization and multi-party trade chains are live, validated with real users; app is feature-complete for public launch pending the architecture doc's Phase 5 hardening (load/security testing, store listing, phased rollout).
 
 ---
 
@@ -379,3 +408,4 @@ Foundations (§1) are done — items 1–5 below (the original plan) are complet
 8. Add the GitHub Actions CI workflow from §4 (`tsc`, `eslint`, `jest` on every PR) — not yet created.
 9. ~~Phase B~~ Done — see "Phase B status" in §2. **Next**: see a real push end to end (Firebase service-account key on the mock server), then start Phase C (trading core) — contract-first again: trades/wishlist endpoints in `openapi.yaml` + `mock-server` before any screens.
 10. ~~Phase C~~ Done — see "Phase C status" in §2. **Next**: before the closed beta (Milestone 4 is its gate), a real push end to end, Detox for the trade lifecycle, the CI workflow (item 8), and the test files that keep Jest alive on their own (C5 notes); then Phase D.
+11. Phase D (growth features against the mock) — in progress on `phase-d-growth`, see "Phase D step plan" in §2. Phase E (shelf customization, trade chains) waits for real users.
