@@ -336,7 +336,9 @@ Contract-first, same as Phases A–C: D1 lands the whole Phase D contract + mock
 - **Out of scope for Phase D**: everything in Phase E, a real push end to end (needs the Firebase service-account key), Detox (pre-beta item, §6).
 
 **Steps:**
-- **D0 — Housekeeping**: the GitHub Actions CI workflow from §4 (`tsc`, `eslint`, `jest` on every PR) and the test files that keep Jest from exiting on their own (C5 notes).
+- **D0 — Housekeeping** ✅:
+  - **CI**: `.github/workflows/ci.yml` — `npm ci`, `tsc --noEmit`, `eslint .`, `jest --ci` on every PR and push to `main` (Node 24, Ubuntu). No native builds or Detox yet.
+  - **Test files that kept Jest alive** (C5 notes): queries marked `NOT_PERSISTED` carry their own 10-minute `gcTime`, which overrides the test client's `gcTime: Infinity`, so their cache-GC timers outlived the test. `jest.afterEnv.js` now gives React Query a timeout provider whose timers are `unref`'d — they fire the same, they just don't keep the process alive. `UserSearchScreen`, `WantFormScreen` and `TradeComposerScreen` now exit on their own.
 - **D1 — Contract + mock server**: badges, groups (list/search, create/edit, join/leave, members, group feed), events (per group, create, RSVP, reminder notification), share links, `group`/`event` as report targets, blocking applied to groups and events, new notification types, seed data and `/dev/simulate` actions. Regenerate `schema.ts`.
 - **D2 — Shared building blocks**: data hooks and query keys for each feature, i18n namespaces (`badges`, `groups`, `events`), deep links (`groups/:id`, `events/:id`, `share/:token`), persisted-cache `buster` bump.
 - **D3 — Badges**: badge row on profiles, badge detail screen, inbox wording + push refresh for `badge_earned`.
