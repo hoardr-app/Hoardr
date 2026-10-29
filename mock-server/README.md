@@ -89,6 +89,27 @@ Optional: `target` (default the demo user), `actor` (the other participant; defa
 curl -X POST localhost:4000/dev/simulate -H "Content-Type: application/json" -d '{"action":"trade_counter","actor":"jonas@hoardr.app"}'
 ```
 
+## Growth (Phase D): badges, groups, events, share links
+
+Code: `src/badges.js`, `src/groups.js` (groups + events), `src/sharing.js`; seeds in `src/data/growthSeed.js`.
+
+- **Badges** (`GET /users/{id}/badges`): ten server-defined milestones (`BADGES` in `badges.js` — items, posts, followers, trades, a 5★ rating, joining a group, RSVPing). Your own list has every badge with `progress`; other people's only what they've earned. The mock re-checks every user after each successful write and awards what's newly reached, with a `badge_earned` notification (whose actor is you; link `hoardr://badges/{id}`). Earned badges stay earned.
+- **Groups** are all public: anyone can read and join; members post (`POST /posts` with `groupId`) and plan events; only the owner edits or deletes (403 otherwise) and the owner can't leave (409 `owner_cannot_leave`). Group posts are kept out of `GET /feed` (they're on the author's profile and in `GET /groups/{id}/posts`).
+- **Events** belong to a group: `upcoming` (not ended — `endsAt`, or `startsAt` when there's no end) soonest first, `past` most recent first. Creating one marks you going and notifies the other members (`event_created`). RSVP is members only (409 `not_a_member`), not for ended events (409 `event_ended`); leaving a group drops your RSVPs. Everyone going gets one `event_reminder` when the event is less than a day away (checked every minute and at startup — the real backend would run a scheduled job). Its creator or the group owner can edit / delete it (`canEdit`).
+- **Share links**: `POST /collections/{id}/share-link` (public collections only, one link each), `DELETE` revokes; making the collection private or deleting it revokes too. The owner sees it as `Collection.shareLink`. Links look like `https://hoardr.app/c/<token>` (`SHARE_BASE_URL` to change); in the app `GET /share/{token}` resolves them. There's no web page or verified App Link behind that URL — use `hoardr://share/<token>` to try it. Seeded: `hoardr://share/demo-mira-ucs` (Mira's UCS LEGO).
+- **Blocking** hides the blocked user's group posts, memberships, events and RSVPs from you (and yours from them). Groups and events can be reported (`targetType: group | event`).
+
+**Seeded for the demo user**: a member of **LEGO Star Wars Fans** (Mira's; build night *tomorrow*, a swap meet in 12 days, a past swap — going to none of them), not in **Retro Game Hunters** (Ana's) or **Pokémon TCG Traders** (Jonas's). Badges: *First find*, *Show and tell*, *First trade*, *Joiner* and others already earned; *Shelf starter* is one item away (9/10) and *See you there* one RSVP away.
+
+`/dev/simulate` actions:
+
+| action | what happens |
+|---|---|
+| `group_post` | another member posts in a group `target` is in (`text`, `groupId` optional) |
+| `event_create` | another member plans an event in a group `target` is in → `event_created` |
+| `event_reminder` | sends (again) the "starts soon" reminder for `target`'s next event they're going to (`eventId` optional) |
+| `group_join` | someone joins a group `target` owns (`groupId` / `actor` optional) |
+
 From the React Native app:
 - iOS Simulator: `http://localhost:4000`
 - Android Emulator: `http://10.0.2.2:4000` (the emulator's alias for the host machine's localhost)

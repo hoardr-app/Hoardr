@@ -5,13 +5,13 @@
 // moderation queue (ARCHITECTURE.md §6.4).
 
 const { nanoid } = require('nanoid');
-const { users, collections, items, posts, comments, trades, reports, blocks } = require('./data/store');
+const { users, collections, items, posts, comments, trades, reports, blocks, groups, events } = require('./data/store');
 const { requireAuth } = require('./auth');
 const { notFound, badRequest, resolveClientId, paginate } = require('./http');
 const { userSummary, unfollow } = require('./social');
 const { hasBlocked, block, unblock, blockHooks } = require('./blocking');
 
-const TARGET_TYPES = ['user', 'item', 'post', 'comment', 'trade'];
+const TARGET_TYPES = ['user', 'item', 'post', 'comment', 'trade', 'group', 'event'];
 const REASONS = ['spam', 'scam', 'offensive', 'harassment', 'inappropriate_photo', 'counterfeit', 'other'];
 const MAX_DETAILS = 1000;
 
@@ -44,6 +44,14 @@ function reportable(userId, targetType, targetId) {
     }
     case 'trade':
       return Boolean(trades.get(targetId)?.userIds.includes(userId));
+    case 'group': {
+      const group = groups.get(targetId);
+      return Boolean(group && group.ownerId !== userId);
+    }
+    case 'event': {
+      const event = events.get(targetId);
+      return Boolean(event && event.createdById !== userId && !hasBlocked(event.createdById, userId));
+    }
   }
   return false;
 }

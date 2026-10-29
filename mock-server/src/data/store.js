@@ -38,6 +38,15 @@ const matchNotified = new Set(); // `${wishlistEntryId}|${itemId}` — match_fou
 const reports = new Map(); // reportId -> { id, reporterId, targetType, targetId, reason, details, status, createdAt }
 const blocks = []; // { blockerId, blockedId, createdAt }
 
+// ---- growth (Phase D) — shapes documented in groups.js / badges.js / sharing.js ----
+const groups = new Map(); // groupId -> { id, name, description, ownerId, createdAt }
+const groupMembers = []; // { groupId, userId, joinedAt }
+const events = new Map(); // eventId -> { id, groupId, title, description, startsAt, endsAt, location, city, createdById, createdAt }
+const rsvps = []; // { eventId, userId, createdAt }
+const reminded = new Set(); // `${eventId}|${userId}` — event_reminder is sent once per attendee
+const earnedBadges = []; // { userId, badgeId, earnedAt }
+const shareLinks = new Map(); // token -> { token, collectionId, createdAt }
+
 const { catalogItems, catalogByBarcode } = require('./catalogSeed');
 
 function seedUser(email, password, displayName, extra = {}) {
@@ -168,6 +177,13 @@ module.exports = {
   matchNotified,
   reports,
   blocks,
+  groups,
+  groupMembers,
+  events,
+  rsvps,
+  reminded,
+  earnedBadges,
+  shareLinks,
   catalogItems,
   catalogByBarcode,
   seedUser,
