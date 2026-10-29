@@ -43,12 +43,13 @@ const useMyId = () => useAuthStore(s => s.user?.id);
 
 // ---- groups: reads ----
 
-export function useGroups(scope: GroupScope, q = '') {
+/** `q` (2+ characters) searches by name. */
+export function useGroups(scope: GroupScope, q = '', { enabled = true }: { enabled?: boolean } = {}) {
   const query = q.trim();
   return useCursorQuery<Group>({
     ...(scope === 'mine' && !query ? {} : NOT_PERSISTED),
     queryKey: groupKeys.list(scope, query),
-    enabled: query === '' || query.length >= 2,
+    enabled: enabled && (query === '' || query.length >= 2),
     fetchPage: async cursor => {
       const { data, error } = await apiClient.GET('/groups', {
         params: { query: { scope, cursor, ...(query ? { q: query } : {}) } },
@@ -67,10 +68,11 @@ export function findCachedGroup(queryClient: QueryClient, groupId: string): Grou
     .find(g => g.id === groupId);
 }
 
-export function useGroup(groupId: string) {
+export function useGroup(groupId: string, { enabled = true }: { enabled?: boolean } = {}) {
   const queryClient = useQueryClient();
   return useQuery({
     ...NOT_PERSISTED,
+    enabled,
     queryKey: groupKeys.group(groupId),
     queryFn: async () => {
       const { data, error } = await apiClient.GET('/groups/{groupId}', { params: { path: { groupId } } });

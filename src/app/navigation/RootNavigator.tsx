@@ -31,6 +31,9 @@ import type { ReportTargetType } from '@features/safety/api';
 import { WantFormScreen, type WantPrefill } from '@features/wishlist/screens/WantFormScreen';
 import { BadgesScreen } from '@features/badges/screens/BadgesScreen';
 import { BadgeDetailScreen } from '@features/badges/screens/BadgeDetailScreen';
+import { GroupDetailScreen } from '@features/groups/screens/GroupDetailScreen';
+import { GroupFormScreen } from '@features/groups/screens/GroupFormScreen';
+import { GroupMembersScreen } from '@features/groups/screens/GroupMembersScreen';
 import type { FollowListKind } from '@features/profile/api';
 import { AvatarCaptureScreen } from '@features/profile/screens/AvatarCaptureScreen';
 import { EditProfileScreen } from '@features/profile/screens/EditProfileScreen';
@@ -69,8 +72,8 @@ export type RootStackParamList = {
   FollowList: { userId: string; kind: FollowListKind };
   UserSearch: undefined;
   PostDetail: { postId: string };
-  /** `itemId`: "Share this find" — start the post linked to that item. */
-  PostComposer: { itemId?: string } | undefined;
+  /** `itemId`: "Share this find" — start the post linked to that item. `groupId`: post in that group. */
+  PostComposer: { itemId?: string; groupId?: string } | undefined;
   PostPhotoCapture: undefined;
   LinkItemPicker: undefined;
   Notifications: undefined;
@@ -91,6 +94,10 @@ export type RootStackParamList = {
   Badges: { userId: string };
   /** One badge; `userId` defaults to you (links). */
   BadgeDetail: { badgeId: string; userId?: string };
+  GroupDetail: { groupId: string };
+  /** No groupId = create. */
+  GroupForm: { groupId?: string } | undefined;
+  GroupMembers: { groupId: string };
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -106,7 +113,7 @@ function SplashScreen() {
 
 export function RootNavigator() {
   const theme = useTheme();
-  const { t } = useTranslation(['collections', 'profile', 'feed', 'notifications', 'trades', 'wishlist', 'safety', 'badges']);
+  const { t } = useTranslation(['collections', 'profile', 'feed', 'notifications', 'trades', 'wishlist', 'safety', 'badges', 'groups']);
   const status = useAuthStore(s => s.status);
   const hydrate = useAuthStore(s => s.hydrate);
 
@@ -160,6 +167,9 @@ export function RootNavigator() {
               <Stack.Screen name="WantForm" component={WantFormScreen} options={{ title: t('wishlist:form.addTitle') }} />
               <Stack.Screen name="Badges" component={BadgesScreen} options={{ title: t('badges:listTitle') }} />
               <Stack.Screen name="BadgeDetail" component={BadgeDetailScreen} options={{ title: t('badges:detailTitle') }} />
+              <Stack.Screen name="GroupDetail" component={GroupDetailScreen} options={{ title: '' }} />
+              <Stack.Screen name="GroupForm" component={GroupFormScreen} options={{ title: t('groups:form.newTitle'), presentation: 'modal' }} />
+              <Stack.Screen name="GroupMembers" component={GroupMembersScreen} options={{ title: t('groups:members.title') }} />
             </Stack.Group>
             <Stack.Group screenOptions={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }}>
               <Stack.Screen name="BarcodeScanner" component={BarcodeScannerScreen} />

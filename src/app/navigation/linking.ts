@@ -39,6 +39,7 @@ export const linking: LinkingOptions<RootStackParamList> = {
       TradeDetail: 'trades/:tradeId',
       Notifications: 'notifications',
       BadgeDetail: 'badges/:badgeId',
+      GroupDetail: 'groups/:groupId',
       Auth: {
         screens: {
           Login: 'login',

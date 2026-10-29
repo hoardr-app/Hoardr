@@ -88,6 +88,17 @@ test('your own linked item opens your own item screen', async () => {
   expect(mockNavigation.push).toHaveBeenCalledWith('ItemDetail', { itemId: 'item_xwing' });
 });
 
+test('a group post (on a profile) says which group and opens it', async () => {
+  mockApi({
+    'GET /notifications/unread-count': { body: { count: 0 } },
+    'GET /feed': { body: { data: [post('p3', { group: { id: 'g_lego', name: 'LEGO Star Wars Fans' } })], nextCursor: null } },
+  });
+  const { findByRole } = await renderWithProviders(<FeedScreen />);
+
+  await fireEvent.press(await findByRole('link', { name: 'Posted in LEGO Star Wars Fans. Open the group' }));
+  expect(mockNavigation.push).toHaveBeenCalledWith('GroupDetail', { groupId: 'g_lego' });
+});
+
 describe('reacting', () => {
   const feedWith = (extra = {}) => ({ body: { data: [post('p1', extra)], nextCursor: null } });
 

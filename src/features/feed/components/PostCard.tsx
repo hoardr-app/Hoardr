@@ -20,12 +20,14 @@ type Props = {
   onOpen?: () => void;
   /** After the author deleted it (e.g. close the post's screen). */
   onDeleted?: () => void;
+  /** "in <group>" under the author for group posts; off inside that group. */
+  showGroup?: boolean;
 };
 
 /** A post: author, text, photo, the item it's about, and its reactions/comments. */
-export function PostCard({ post, onOpen, onDeleted }: Props) {
+export function PostCard({ post, onOpen, onDeleted, showGroup = true }: Props) {
   const theme = useTheme();
-  const { t } = useTranslation(['feed', 'common', 'safety']);
+  const { t } = useTranslation(['feed', 'common', 'safety', 'groups']);
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const myId = useAuthStore(s => s.user?.id);
   const isMine = post.author.id === myId;
@@ -88,6 +90,19 @@ export function PostCard({ post, onOpen, onDeleted }: Props) {
           </Text>
         </Pressable>
       </View>
+
+      {post.group && showGroup ? (
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel={t('groups:post.inGroupA11y', { name: post.group.name })}
+          onPress={() => navigation.push('GroupDetail', { groupId: post.group!.id })}
+          hitSlop={4}
+          style={{ marginTop: -theme.spacing.sm }}>
+          <Text variant="caption" color="brand">
+            {t('groups:post.inGroup', { name: post.group.name })}
+          </Text>
+        </Pressable>
+      ) : null}
 
       {post.text ? (
         <Pressable disabled={!onOpen} onPress={onOpen} accessibilityRole={onOpen ? 'button' : 'text'}>

@@ -12,7 +12,7 @@ import { useTradeActionCount } from '@features/trades/api';
 import { usePushNotifications } from '@features/notifications/push';
 import { useTheme } from '@shared/theme/ThemeProvider';
 
-export type DiscoverSegment = 'wants' | 'matches';
+export type DiscoverSegment = 'wants' | 'matches' | 'groups';
 
 export type MainTabParamList = {
   Feed: undefined;

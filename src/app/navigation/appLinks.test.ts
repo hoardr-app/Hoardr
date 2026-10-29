@@ -35,3 +35,15 @@ test('trade and match links open the right screens', () => {
   expect(routeOf('/matches')).toMatchObject({ name: 'Main', nested: 'Discover', nestedParams: { segment: 'matches' } });
   expect(routeOf('/wishlist')).toMatchObject({ name: 'Main', nested: 'Discover', nestedParams: { segment: 'wants' } });
 });
+
+test('badge and group links open the right screens', () => {
+  const routeOf = (path: string) => {
+    const state = linking.getStateFromPath!(path, linking.config);
+    const top = state?.routes[state.routes.length - 1];
+    const nested = top?.state?.routes[top.state.routes.length - 1];
+    return { name: top?.name, params: top?.params, nested: nested?.name, nestedParams: nested?.params };
+  };
+  expect(routeOf('/badges/first_event')).toMatchObject({ name: 'BadgeDetail', params: { badgeId: 'first_event' } });
+  expect(routeOf('/groups/g1')).toMatchObject({ name: 'GroupDetail', params: { groupId: 'g1' } });
+  expect(routeOf('/discover/groups')).toMatchObject({ name: 'Main', nested: 'Discover', nestedParams: { segment: 'groups' } });
+});
