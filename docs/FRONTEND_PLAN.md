@@ -29,9 +29,11 @@ Scope: the mobile app only (`C:\Users\ritti\AndroidStudioProjects\HoardrApp`). T
 
 **Phase B (§2) is implemented** and was run on an Android emulator against the mock server — see "Phase B status" under §2. The one thing not yet seen working is a real push arriving (needs the Firebase service-account key on the mock server).
 
+**Phase D (§2) is implemented** — badges, groups, events and share links, built and run against the mock server. See "Phase D status" under §2. Phase E (shelf customization, trade chains) waits for real users.
+
 **Phase C (§2) is implemented** — the trading core: wishlist and fuzzy-matched suggestions, trade offers with counteroffers, accepting, confirming receipt with proof photos, ratings, trade notifications, and reporting / blocking — and the full trade lifecycle was run on an Android emulator against the mock server. See "Phase C status" under §2.
 
-Not done yet: Phase D (badges, groups, events, share links — in progress), Phase E (shelf/display-case customization and trade chains — waits for real users), and Storybook/visual catalog for the design system.
+Not done yet: Phase E (shelf/display-case customization and trade chains — waits for real users), and Storybook/visual catalog for the design system.
 
 ### Glossary — the three dev-time processes (easy to mix up)
 - **Gradle** (`./gradlew assembleDebug` / `npm run android`'s build step): compiles native Kotlin/Java/C++ into the installed `.apk`. Only needs re-running when native code/dependencies change.
@@ -376,7 +378,30 @@ Contract-first, same as Phases A–C: D1 lands the whole Phase D contract + mock
   - **`ShareCollectionCard`** on your own public collections (under the stats): "Share collection" makes the link (`features/collection/shareApi.ts`, online-only) and opens the system share sheet (RN `Share`, no native module) with "*name* — my collection on Hoardr: *url*"; once there's a link, "Share link" again or **Stop sharing** (confirmed). The link rides on the cached collection (`Collection.shareLink`). Private collections show nothing (the server revokes the link when one is made private). A collection created offline and not yet synced says so instead of failing vaguely.
   - **`SharedCollectionScreen`** (route `SharedCollection: { token }`, deep links `hoardr://share/:token` and the https share URL): looks the link up, then `replace`s itself with the read-only `PublicCollection` — or your own `CollectionDetail` if it's yours. A revoked / private / deleted link: "This link doesn't work any more".
   - **https links**: `env.shareLinkBaseUrl` (`SHARE_LINK_BASE_URL`, default `https://hoardr.app/c`, matching the mock's `SHARE_BASE_URL`) — its origin is a linking prefix and `c/<token>` resolves to `share/<token>` (`resolvePathAlias`), so pasted / in-app https links open the right screen. **Not done, on purpose**: the native side of App Links / Universal Links (Android `autoVerify` intent filter for the host, iOS associated-domains entitlement) — that needs the real domain to exist and serve `assetlinks.json` / `apple-app-site-association`, and a web fallback page for people without the app; both are backend/web tasks. Until then a tapped https link opens the browser, and `hoardr://share/<token>` is the way to try it (`adb shell am start -a android.intent.action.VIEW -d hoardr://share/demo-mira-ucs`).
-- **D7 — Verify**: run the Milestone 5 flow on the emulator, write "Phase D status".
+- **D7 — Verify** ✅: see "Phase D status" below.
+
+#### Phase D status
+Done — D0–D6 above (each has its own notes), 279 Jest tests, `tsc` and `eslint` clean (0 errors). Commits D0–D7 on `phase-d-growth`. No native changes in Phase D (no rebuild needed after Phase C's).
+
+**Milestone 5 run on a device (Android emulator, API 37, against the mock server):**
+- Discover › Groups: Your groups (LEGO Star Wars Fans, "Member"), Groups to join, search box, New group.
+- The LEGO group: description, "Started by Mira K.", 3 members, Leave group; Events (build night tomorrow, swap meet, "Show past events"); posts. **Said I'm going** to the build night (3 going, "You're going.", Not going after all) → that earned **See you there**.
+- **Posted in the group** from "Post in this group" ("Posting in LEGO Star Wars Fans") → top of the group's posts; on my profile it reads "in LEGO Star Wars Fans"; not in the Following / Everyone feeds.
+- **Inbox**: "Jonas P. planned an event in one of your groups “Minifig swap”" (`/dev/simulate event_create`), "Coming up within a day — you're going “UCS build night”" (the mock's reminder check, right after the RSVP), "You earned a badge: See you there" → the badge screen ("Earned Oct 29, 2026").
+- **Profile → All badges**: 6 earned, 4 still to earn with progress (Shelf starter 9 of 10, Hoarder 9 of 100, Crowd pleaser 2 of 10, Seasoned trader 3 of 5).
+- **Share links**: `adb … -d hoardr://share/demo-mira-ucs` from outside the app → Mira's UCS LEGO, read-only. On my own LEGO collection: Share collection → the system share sheet with "LEGO Star Wars — my collection on Hoardr: https://hoardr.app/c/…"; afterwards the card offers Share link / Stop sharing.
+- **Planned an event** (Plan an event → title, date stepper » one week, time + 1 hour, 3 hours, where, city) → opened as "Sat, Nov 7, 2026, 7:00 PM – 10:00 PM", Cafe Central, Vienna, 1 going, "Planned by Demo Collector".
+
+**Found and fixed on the device:** the seeded Phase D notifications (backdated badges and "planned an event") arrived unread, so the inbox badge started at 19. The mock now marks them read at startup.
+
+**Not yet verified:**
+- On the device: creating / editing / deleting a group, leaving one, the members and attendees lists, editing / deleting an event, past events, reporting a group or event, Stop sharing, a revoked link, offline behaviour of the new screens, the screen-reader paths (adjustable steppers) — all covered by Jest, not tried by hand.
+- Real pushes for badges and events (same Firebase service-account key as Phases B/C); tapping an https share link outside the app (needs the real domain — see D6).
+- iOS (no Mac).
+
+**Things to know when running it:**
+- Seeded: the demo user is in **LEGO Star Wars Fans** (Mira's; build night tomorrow, swap meet in 12 days) and not in Retro Game Hunters / Pokémon TCG Traders; *Shelf starter* is one item away; `hoardr://share/demo-mira-ucs` is a working share link. `/dev/simulate` actions: `group_post`, `event_create`, `event_reminder`, `group_join` (`mock-server/README.md` "Growth (Phase D)").
+- Small polish noticed, not changed: the All badges grid is left-aligned (three per row with space on the right on a medium phone).
 
 ### Phase E — Features that need real users (maps to architecture Phase 6, v2)
 **To be implemented once there are real users testing the app** (the closed beta or later) — not before. Both features depend on things a mock and one test device can't give us:
@@ -441,4 +466,4 @@ Foundations (§1) are done — items 1–5 below (the original plan) are complet
 8. Add the GitHub Actions CI workflow from §4 (`tsc`, `eslint`, `jest` on every PR) — not yet created.
 9. ~~Phase B~~ Done — see "Phase B status" in §2. **Next**: see a real push end to end (Firebase service-account key on the mock server), then start Phase C (trading core) — contract-first again: trades/wishlist endpoints in `openapi.yaml` + `mock-server` before any screens.
 10. ~~Phase C~~ Done — see "Phase C status" in §2. **Next**: before the closed beta (Milestone 4 is its gate), a real push end to end, Detox for the trade lifecycle, the CI workflow (item 8), and the test files that keep Jest alive on their own (C5 notes); then Phase D.
-11. Phase D (growth features against the mock) — in progress on `phase-d-growth`, see "Phase D step plan" in §2. Phase E (shelf customization, trade chains) waits for real users.
+11. ~~Phase D~~ Done — see "Phase D status" in §2. **Next**: the closed beta (Milestone 4's gate still wants a real push end to end and Detox for the trade lifecycle); Phase E starts once real users are testing the app.

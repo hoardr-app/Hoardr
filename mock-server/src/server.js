@@ -18,6 +18,7 @@ const {
   seedCollection,
   DEFAULT_COLLECTION_SETTINGS,
   seedItem,
+  notifications,
 } = require('./data/store');
 const { issueTokens, requireAuth } = require('./auth');
 const { notFound, badRequest, publicBaseUrl, simulateModeration, resolveClientId } = require('./http');
@@ -688,6 +689,11 @@ require('./data/growthSeed');
 // within a day — both quietly, as if they'd happened earlier.
 awardAll({ silent: true, at: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString() });
 sendDueReminders({ silent: true });
+// Seeded badges and "planned an event" notices count as seen — otherwise the
+// demo inbox starts with a dozen unread rows nobody asked for.
+for (const n of notifications.values()) {
+  if (['badge_earned', 'event_created'].includes(n.type)) n.readAt = n.createdAt;
+}
 
 app.use('/api/v1', router);
 
