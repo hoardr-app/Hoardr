@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { RefreshControl, ScrollView, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
+import { useQueryClient } from '@tanstack/react-query';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useTranslation } from 'react-i18next';
 import { Button, Card, EmptyState, ErrorState, Skeleton, Text, TextField } from '@shared/components';
@@ -8,8 +9,9 @@ import { useTheme } from '@shared/theme/ThemeProvider';
 import { apiErrorMessage } from '@shared/api/errors';
 import { useIsOnline } from '@shared/offline/network';
 import type { RootStackParamList } from '@app/navigation/RootNavigator';
-import { useGroups, type Group } from '../api';
+import { eventKeys, useGroups, type Group } from '../api';
 import { GroupRow } from './GroupRow';
+import { MyUpcomingEvents } from './GroupEvents';
 
 const DEBOUNCE_MS = 300;
 
@@ -41,11 +43,10 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 /**
- * Discover › Groups: your groups and ones to join, or search results while
- * searching. `extra` goes between the search box and the lists (D5: your
- * upcoming events).
+ * Discover › Groups: the events you're going to, your groups and ones to
+ * join — or search results while searching.
  */
-export function GroupsSegment({ header, extra }: { header: React.ReactElement; extra?: React.ReactNode }) {
+export function GroupsSegment({ header }: { header: React.ReactElement }) {
   const theme = useTheme();
   const { t } = useTranslation(['groups', 'common']);
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
@@ -64,7 +65,11 @@ export function GroupsSegment({ header, extra }: { header: React.ReactElement; e
 
   const open = (group: Group) => navigation.push('GroupDetail', { groupId: group.id });
   const rows = (groups: Group[]) => groups.map(g => <GroupRow key={g.id} group={g} onPress={() => open(g)} />);
-  const refresh = () => void Promise.all(searching ? [results.refetch()] : [mine.refetch(), suggested.refetch()]);
+  const queryClient = useQueryClient();
+  const refresh = () =>
+    void Promise.all(
+      searching ? [results.refetch()] : [mine.refetch(), suggested.refetch(), queryClient.invalidateQueries({ queryKey: eventKeys.mine })],
+    );
 
   let body: React.ReactNode;
   if (searching) {
@@ -81,7 +86,7 @@ export function GroupsSegment({ header, extra }: { header: React.ReactElement; e
     const mineOfflineEmpty = mine.isPending && mine.fetchStatus === 'paused';
     body = (
       <>
-        {extra}
+        <MyUpcomingEvents />
         <Section title={t('discover.yours')}>
           {mine.isError && !mine.data ? (
             <ErrorState message={apiErrorMessage(mine.error)} onRetry={() => void mine.refetch()} />

@@ -52,6 +52,10 @@ function useSentence() {
       case 'badge_earned':
         // The badge's name in this app's language when it's one we know; the server's otherwise.
         return t('badgeEarned', { badge: badgeText.name({ id: n.badgeId ?? '', name: n.preview ?? '' }) });
+      case 'event_created':
+        return t('eventCreated', { name });
+      case 'event_reminder':
+        return t('eventReminder');
       default:
         return t('other', { name });
     }
@@ -59,7 +63,8 @@ function useSentence() {
 }
 
 // Types whose `preview` is worth quoting: a comment, an offer's / counter's
-// message, a cancellation reason, a rating comment, the matching item's title.
+// message, a cancellation reason, a rating comment, the matching item's title,
+// an event's title.
 // (For reactions it's an excerpt of your own post — no need to repeat it.)
 const QUOTED: ReadonlySet<Notification['type']> = new Set([
   'post_comment',
@@ -68,6 +73,9 @@ const QUOTED: ReadonlySet<Notification['type']> = new Set([
   'trade_cancelled',
   'trade_rated',
   'match_found',
+  // The event's title.
+  'event_created',
+  'event_reminder',
 ]);
 
 function NotificationRow({ notification, unread, onPress }: { notification: Notification; unread: boolean; onPress: () => void }) {

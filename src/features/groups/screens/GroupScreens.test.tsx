@@ -6,7 +6,7 @@ import { renderWithProviders } from '@shared/testing/render';
 import { useAuthStore } from '@features/auth/store';
 import { post } from '@features/feed/testing';
 import { DiscoverScreen } from '@features/wishlist/screens/DiscoverScreen';
-import { group } from '../testing';
+import { group, groupEvent } from '../testing';
 import { GroupDetailScreen } from './GroupDetailScreen';
 import { GroupFormScreen } from './GroupFormScreen';
 
@@ -31,6 +31,7 @@ const groupQueries: string[] = [];
 function groupsRoutes(extra: Parameters<typeof mockApi>[0] = {}) {
   groupQueries.length = 0;
   return mockApi({
+    'GET /me/events': { body: { data: [], nextCursor: null } },
     'GET /groups': request => {
       const params = new URL(request.url).searchParams;
       groupQueries.push(params.toString());
@@ -151,4 +152,13 @@ test('creating a group sends the draft id and opens it; a taken name is shown on
   expect(posts[0].body).toMatchObject({ name: 'Funko Pop Vienna', description: 'Pops!' });
   // The same client id both times: a retry can't create two groups.
   expect((posts[1].body as { id: string }).id).toBe((posts[0].body as { id: string }).id);
+});
+
+test('Discover › Groups starts with the events you are going to', async () => {
+  groupsRoutes({ 'GET /me/events': page(groupEvent('e_build', { myRsvp: 'going' })) });
+  const { findByRole } = await renderWithProviders(<DiscoverScreen />);
+
+  expect(await findByRole('header', { name: 'Your upcoming events' })).toBeTruthy();
+  await fireEvent.press(await findByRole('button', { name: /^UCS build night\. .*LEGO Star Wars Fans\. You’re going$/ }));
+  expect(mockNavigation.push).toHaveBeenCalledWith('EventDetail', { eventId: 'e_build' });
 });

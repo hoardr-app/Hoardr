@@ -40,3 +40,29 @@ export function formatRelativeTime(iso: string, { long = false, now = Date.now()
   }
   return formatDate(iso);
 }
+
+const dateTime = new Intl.DateTimeFormat(deviceLocale, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+const dayOnly = new Intl.DateTimeFormat(deviceLocale, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+const timeOnly = new Intl.DateTimeFormat(deviceLocale, { hour: 'numeric', minute: '2-digit' });
+
+/** "Sat, 1 Nov 2026, 18:00" (device locale). */
+export function formatDateTime(iso: string): string {
+  return dateTime.format(new Date(iso));
+}
+
+/** "Sat, 1 Nov 2026" (device locale). */
+export function formatDay(iso: string): string {
+  return dayOnly.format(new Date(iso));
+}
+
+/** "18:00" / "6:00 PM" (device locale). */
+export function formatTime(iso: string): string {
+  return timeOnly.format(new Date(iso));
+}
+
+/** "Sat, 1 Nov 2026, 18:00 – 21:00"; the end's date is repeated only when it's another day. */
+export function formatTimeRange(startIso: string, endIso: string | null): string {
+  if (!endIso) return formatDateTime(startIso);
+  const sameDay = new Date(startIso).toDateString() === new Date(endIso).toDateString();
+  return `${formatDateTime(startIso)} – ${sameDay ? formatTime(endIso) : formatDateTime(endIso)}`;
+}

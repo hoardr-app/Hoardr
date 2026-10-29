@@ -34,6 +34,9 @@ import { BadgeDetailScreen } from '@features/badges/screens/BadgeDetailScreen';
 import { GroupDetailScreen } from '@features/groups/screens/GroupDetailScreen';
 import { GroupFormScreen } from '@features/groups/screens/GroupFormScreen';
 import { GroupMembersScreen } from '@features/groups/screens/GroupMembersScreen';
+import { EventDetailScreen } from '@features/groups/screens/EventDetailScreen';
+import { EventFormScreen } from '@features/groups/screens/EventFormScreen';
+import { EventAttendeesScreen } from '@features/groups/screens/EventAttendeesScreen';
 import type { FollowListKind } from '@features/profile/api';
 import { AvatarCaptureScreen } from '@features/profile/screens/AvatarCaptureScreen';
 import { EditProfileScreen } from '@features/profile/screens/EditProfileScreen';
@@ -98,6 +101,10 @@ export type RootStackParamList = {
   /** No groupId = create. */
   GroupForm: { groupId?: string } | undefined;
   GroupMembers: { groupId: string };
+  EventDetail: { eventId: string };
+  /** Plan an event in `groupId`, or edit `eventId`. */
+  EventForm: { groupId: string } | { eventId: string };
+  EventAttendees: { eventId: string };
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -113,7 +120,7 @@ function SplashScreen() {
 
 export function RootNavigator() {
   const theme = useTheme();
-  const { t } = useTranslation(['collections', 'profile', 'feed', 'notifications', 'trades', 'wishlist', 'safety', 'badges', 'groups']);
+  const { t } = useTranslation(['collections', 'profile', 'feed', 'notifications', 'trades', 'wishlist', 'safety', 'badges', 'groups', 'events']);
   const status = useAuthStore(s => s.status);
   const hydrate = useAuthStore(s => s.hydrate);
 
@@ -170,6 +177,9 @@ export function RootNavigator() {
               <Stack.Screen name="GroupDetail" component={GroupDetailScreen} options={{ title: '' }} />
               <Stack.Screen name="GroupForm" component={GroupFormScreen} options={{ title: t('groups:form.newTitle'), presentation: 'modal' }} />
               <Stack.Screen name="GroupMembers" component={GroupMembersScreen} options={{ title: t('groups:members.title') }} />
+              <Stack.Screen name="EventDetail" component={EventDetailScreen} options={{ title: t('events:detail.title') }} />
+              <Stack.Screen name="EventForm" component={EventFormScreen} options={{ title: t('events:form.newTitle'), presentation: 'modal' }} />
+              <Stack.Screen name="EventAttendees" component={EventAttendeesScreen} options={{ title: t('events:attendees.title') }} />
             </Stack.Group>
             <Stack.Group screenOptions={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }}>
               <Stack.Screen name="BarcodeScanner" component={BarcodeScannerScreen} />

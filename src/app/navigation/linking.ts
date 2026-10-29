@@ -40,6 +40,7 @@ export const linking: LinkingOptions<RootStackParamList> = {
       Notifications: 'notifications',
       BadgeDetail: 'badges/:badgeId',
       GroupDetail: 'groups/:groupId',
+      EventDetail: 'events/:eventId',
       Auth: {
         screens: {
           Login: 'login',

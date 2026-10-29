@@ -9,6 +9,7 @@ import { useIsOnline } from '@shared/offline/network';
 import type { RootStackParamList } from '@app/navigation/RootNavigator';
 import { PostCard } from '@features/feed/components/PostCard';
 import { useDeleteGroup, useGroup, useGroupPosts, useSetMembership, type Group } from '../api';
+import { GroupEvents } from '../components/GroupEvents';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'GroupDetail'>;
 
@@ -57,7 +58,7 @@ function MembershipAction({ group }: { group: Group }) {
   );
 }
 
-/** A group: what it is, who's in it, joining / leaving, and its posts. */
+/** A group: what it is, who's in it, joining / leaving, its events and its posts. */
 export function GroupDetailScreen({ navigation, route }: Props) {
   const theme = useTheme();
   const { t } = useTranslation(['groups', 'safety', 'common']);
@@ -165,6 +166,8 @@ export function GroupDetailScreen({ navigation, route }: Props) {
           <Skeleton width="70%" />
         </View>
       )}
+
+      {data ? <GroupEvents group={data} /> : null}
 
       <View style={{ gap: theme.spacing.md }}>
         <Text variant="title" accessibilityRole="header">
