@@ -133,6 +133,12 @@ components:
           type: string
           nullable: true
           description: First photo of the most recently added item that has one.
+        shareLink:
+          allOf: [{ $ref: '#/components/schemas/ShareLink' }]
+          nullable: true
+          description: >
+            Owner only (absent for other people's collections and for
+            collections created offline): the active share link, if any.
         createdAt: { type: string, format: date-time }
 
     TagValue:
@@ -563,6 +569,13 @@ components:
           allOf: [{ $ref: '#/components/schemas/ReactionType' }]
           nullable: true
         commentCount: { type: integer }
+        group:
+          allOf: [{ $ref: '#/components/schemas/GroupSummary' }]
+          nullable: true
+          description: >
+            Set when the post was made in a group. Group posts appear in the
+            group (GET /groups/{id}/posts) and on the author's profile, not in
+            GET /feed.
         createdAt: { type: string, format: date-time }
 
     CreatePostRequest:
@@ -585,6 +598,10 @@ components:
           type: string
           nullable: true
           description: One of the author's own items, in a public collection.
+        groupId:
+          type: string
+          nullable: true
+          description: Post in this group; you must be a member (409 not_a_member).
 
     PostPage:
       type: object
@@ -644,14 +661,22 @@ components:
         - trade_cancelled
         - trade_rated
         - match_found
+        - badge_earned
+        - event_created
+        - event_reminder
       description: >
         trade_* notifications set `tradeId` and link to hoardr://trades/{id}.
         The actor is the trade partner (for trade_expired too).
         trade_confirmed = the partner confirmed receiving your items;
         trade_completed = both sides have now confirmed. match_found = the actor
         just listed an item matching your wishlist (`preview` is its title;
-        link hoardr://matches). An app that doesn't know a type should still
-        show the row and follow its link.
+        link hoardr://matches). badge_earned = you earned `badgeId` (the actor
+        is you; link hoardr://badges/{id}). event_created = a member of a group
+        you're in created an event; event_reminder = an event you're going to
+        starts within a day (both set `eventId` and `groupId`, `preview` is
+        the event title, link hoardr://events/{id}; the actor is the event's
+        creator). An app that doesn't know a type should still show the row
+        and follow its link.
 
     Notification:
       type: object
@@ -673,6 +698,9 @@ components:
           nullable: true
           description: Set for post_reaction.
         rating: { type: integer, minimum: 1, maximum: 5, nullable: true, description: Set for trade_rated. }
+        badgeId: { type: string, nullable: true, description: Set for badge_earned. }
+        groupId: { type: string, nullable: true, description: Set for event_* types. }
+        eventId: { type: string, nullable: true, description: Set for event_* types. }
         preview: { type: string, nullable: true }
         link:
           type: string
@@ -1182,7 +1210,7 @@ components:
 
     ReportTargetType:
       type: string
-      enum: [user, item, post, comment, trade]
+      enum: [user, item, post, comment, trade, group, event]
 
     ReportReason:
       type: string
@@ -1222,6 +1250,204 @@ components:
           items: { $ref: '#/components/schemas/UserSummary' }
         nextCursor: { type: string, nullable: true, description: Pass as ?cursor= for the next page; null on the last page. }
 
+    # ---- Phase D: badges, groups, events, share links ----
+
+    BadgeCategory:
+      type: string
+      enum: [collecting, social, trading, community]
+
+    Badge:
+      type: object
+      required: [id, name, description, category, target]
+      description: >
+        A milestone. Defined by the server so the rules can change without an
+        app release. `id` is a stable slug (first_item, items_10, …); the app
+        translates the names and descriptions of the ids it knows and falls
+        back to `name` / `description` (English) for new ones.
+      properties:
+        id: { type: string }
+        name: { type: string }
+        description: { type: string, description: How to earn it. }
+        category: { $ref: '#/components/schemas/BadgeCategory' }
+        target: { type: integer, minimum: 1, description: How many of the counted thing it takes (1 for one-off milestones). }
+
+    UserBadge:
+      type: object
+      required: [badge, earnedAt, progress]
+      properties:
+        badge: { $ref: '#/components/schemas/Badge' }
+        earnedAt: { type: string, format: date-time, nullable: true, description: Null while not earned yet (only in your own list). }
+        progress:
+          type: integer
+          nullable: true
+          description: >
+            Your own list only: how far along you are towards `badge.target`
+            (capped at the target). Null in other users' lists.
+
+    UserBadgeList:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/UserBadge' }
+
+    GroupRole:
+      type: string
+      enum: [owner, member]
+
+    GroupSummary:
+      type: object
+      required: [id, name]
+      description: How a group appears on a post or an event.
+      properties:
+        id: { type: string }
+        name: { type: string }
+
+    Group:
+      type: object
+      required: [id, name, description, owner, memberCount, upcomingEventCount, myRole, createdAt]
+      description: >
+        An interest group. All groups are public for now: anyone can find,
+        read and join one; only members can post or create events.
+      properties:
+        id: { type: string }
+        name: { type: string }
+        description: { type: string, nullable: true }
+        owner: { $ref: '#/components/schemas/UserSummary' }
+        memberCount: { type: integer }
+        upcomingEventCount: { type: integer }
+        myRole:
+          allOf: [{ $ref: '#/components/schemas/GroupRole' }]
+          nullable: true
+          description: Null when you are not a member.
+        createdAt: { type: string, format: date-time }
+
+    GroupPage:
+      type: object
+      required: [data, nextCursor]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Group' }
+        nextCursor: { type: string, nullable: true, description: Pass as ?cursor= for the next page; null on the last page. }
+
+    CreateGroupRequest:
+      type: object
+      required: [name]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Optional client-generated id (UUID); repeating it returns the existing group (200).
+        name: { type: string, minLength: 3, maxLength: 60, description: Unique, case-insensitively (409 name_taken). }
+        description: { type: string, nullable: true, maxLength: 500 }
+
+    UpdateGroupRequest:
+      type: object
+      description: Owner only. Partial update.
+      properties:
+        name: { type: string, minLength: 3, maxLength: 60 }
+        description: { type: string, nullable: true, maxLength: 500 }
+
+    GroupMember:
+      allOf:
+        - { $ref: '#/components/schemas/UserListEntry' }
+        - type: object
+          required: [role, joinedAt]
+          properties:
+            role: { $ref: '#/components/schemas/GroupRole' }
+            joinedAt: { type: string, format: date-time }
+
+    GroupMemberPage:
+      type: object
+      required: [data, nextCursor]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/GroupMember' }
+        nextCursor: { type: string, nullable: true, description: Pass as ?cursor= for the next page; null on the last page. }
+
+    Rsvp:
+      type: string
+      enum: [going]
+      description: Only "going" for now; not going = no RSVP.
+
+    Event:
+      type: object
+      required: [id, group, title, description, startsAt, endsAt, location, city, createdBy, goingCount, myRsvp, canEdit, createdAt]
+      properties:
+        id: { type: string }
+        group: { $ref: '#/components/schemas/GroupSummary' }
+        title: { type: string }
+        description: { type: string, nullable: true }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time, nullable: true }
+        location: { type: string, description: Free text (venue / address). No coordinates. }
+        city: { type: string }
+        createdBy: { $ref: '#/components/schemas/UserSummary' }
+        goingCount: { type: integer }
+        myRsvp:
+          allOf: [{ $ref: '#/components/schemas/Rsvp' }]
+          nullable: true
+        canEdit: { type: boolean, description: You created it or own its group. }
+        createdAt: { type: string, format: date-time }
+
+    EventPage:
+      type: object
+      required: [data, nextCursor]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Event' }
+        nextCursor: { type: string, nullable: true, description: Pass as ?cursor= for the next page; null on the last page. }
+
+    CreateEventRequest:
+      type: object
+      required: [title, startsAt, location, city]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Optional client-generated id (UUID); repeating it returns the existing event (200).
+        title: { type: string, minLength: 3, maxLength: 80 }
+        description: { type: string, nullable: true, maxLength: 1000 }
+        startsAt: { type: string, format: date-time, description: Must be in the future. }
+        endsAt: { type: string, format: date-time, nullable: true, description: After startsAt. }
+        location: { type: string, minLength: 1, maxLength: 120 }
+        city: { type: string, minLength: 1, maxLength: 60 }
+
+    UpdateEventRequest:
+      type: object
+      description: Partial update; same rules as CreateEventRequest, except that an unchanged startsAt may already be in the past.
+      properties:
+        title: { type: string, minLength: 3, maxLength: 80 }
+        description: { type: string, nullable: true, maxLength: 1000 }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time, nullable: true }
+        location: { type: string, minLength: 1, maxLength: 120 }
+        city: { type: string, minLength: 1, maxLength: 60 }
+
+    ShareLink:
+      type: object
+      required: [token, url, createdAt]
+      properties:
+        token: { type: string }
+        url:
+          type: string
+          description: >
+            https link to hand out (e.g. https://hoardr.app/c/{token}). Opens
+            the app where it is installed (App Links / Universal Links), a web
+            page otherwise. In the app it resolves via GET /share/{token}.
+        createdAt: { type: string, format: date-time }
+
+    SharedCollection:
+      type: object
+      required: [collection, owner]
+      properties:
+        collection: { $ref: '#/components/schemas/Collection' }
+        owner: { $ref: '#/components/schemas/UserSummary' }
+
   parameters:
     Cursor:
       name: cursor
@@ -1249,6 +1475,16 @@ components:
       in: path
       required: true
       schema: { type: string }
+    GroupId:
+      name: groupId
+      in: path
+      required: true
+      schema: { type: string }
+    EventId:
+      name: eventId
+      in: path
+      required: true
+      schema: { type: string }
 
   responses:
     NotFound:
@@ -1266,7 +1502,13 @@ components:
         The request conflicts with the current state; error.code says how:
         item_in_trade, item_unavailable, offer_changed, not_your_turn,
         trade_closed, already_confirmed, already_rated, already_wanted, blocked,
-        id_conflict.
+        id_conflict, name_taken, not_a_member, owner_cannot_leave, event_ended,
+        collection_private.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: You can see this but not change it (e.g. a group you don't own)
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -2845,7 +3087,7 @@ paths:
       operationId: createReport
       security: [{ bearerAuth: [] }]
       description: >
-        Report a user, item, post, comment or trade to the moderators. Only
+        Report a user, item, post, comment, trade, group or event to the moderators. Only
         things you can see (404 otherwise); not your own. Reporting the same
         target again while your report is open returns that report (200).
       requestBody:
@@ -2916,3 +3158,379 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/BlockedUserPage' }
+
+  # ---- Phase D: badges, groups, events, share links ----
+
+  /users/{userId}/badges:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    get:
+      operationId: listUserBadges
+      security: [{ bearerAuth: [] }]
+      description: >
+        Your own: every badge, earned ones first (most recent first), then the
+        rest with your progress. Someone else's: only what they have earned.
+      responses:
+        '200':
+          description: Badges
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserBadgeList' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /groups:
+    get:
+      operationId: listGroups
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: scope
+          in: query
+          required: false
+          schema: { type: string, enum: [mine, suggested, all], default: all }
+          description: mine = groups you are in (newest joined first); suggested = groups you are not in, biggest first; all = every group, biggest first.
+        - name: q
+          in: query
+          required: false
+          schema: { type: string, minLength: 2 }
+          description: Filters by name (contains, case-insensitive).
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Groups
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GroupPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+    post:
+      operationId: createGroup
+      security: [{ bearerAuth: [] }]
+      description: You become its owner (and first member).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateGroupRequest' }
+      responses:
+        '200':
+          description: Replay of an earlier create with the same id
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Group' }
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Group' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /groups/{groupId}:
+    parameters:
+      - $ref: '#/components/parameters/GroupId'
+    get:
+      operationId: getGroup
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Group
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Group' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      operationId: updateGroup
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateGroupRequest' }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Group' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      operationId: deleteGroup
+      security: [{ bearerAuth: [] }]
+      description: Owner only. Deletes the group's posts and events too.
+      responses:
+        '204':
+          description: Deleted
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /groups/{groupId}/membership:
+    parameters:
+      - $ref: '#/components/parameters/GroupId'
+    put:
+      operationId: joinGroup
+      security: [{ bearerAuth: [] }]
+      description: Idempotent.
+      responses:
+        '200':
+          description: The group, now with you in it
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Group' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      operationId: leaveGroup
+      security: [{ bearerAuth: [] }]
+      description: >
+        Idempotent. Also drops your RSVPs to the group's events. The owner
+        cannot leave (409 owner_cannot_leave); they delete the group instead.
+      responses:
+        '200':
+          description: The group, without you
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Group' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /groups/{groupId}/members:
+    parameters:
+      - $ref: '#/components/parameters/GroupId'
+    get:
+      operationId: listGroupMembers
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Members, the owner first, then newest joined first. Users blocked either way are left out.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GroupMemberPage' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /groups/{groupId}/posts:
+    parameters:
+      - $ref: '#/components/parameters/GroupId'
+    get:
+      operationId: listGroupPosts
+      security: [{ bearerAuth: [] }]
+      description: Posts made in the group (POST /posts with groupId), newest first. Readable by anyone.
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Posts
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PostPage' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /groups/{groupId}/events:
+    parameters:
+      - $ref: '#/components/parameters/GroupId'
+    get:
+      operationId: listGroupEvents
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: when
+          in: query
+          required: false
+          schema: { type: string, enum: [upcoming, past], default: upcoming }
+          description: upcoming = not yet ended, soonest first; past = ended, most recent first.
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Events
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      operationId: createEvent
+      security: [{ bearerAuth: [] }]
+      description: Members only (409 not_a_member). Notifies the other members (event_created). You are marked as going.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateEventRequest' }
+      responses:
+        '200':
+          description: Replay of an earlier create with the same id
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Event' }
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Event' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /me/events:
+    get:
+      operationId: listMyEvents
+      security: [{ bearerAuth: [] }]
+      description: Upcoming events you are going to, soonest first.
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Events
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventPage' }
+
+  /events/{eventId}:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    get:
+      operationId: getEvent
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Event
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Event' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      operationId: updateEvent
+      security: [{ bearerAuth: [] }]
+      description: Its creator or the group's owner (canEdit).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateEventRequest' }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Event' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      operationId: deleteEvent
+      security: [{ bearerAuth: [] }]
+      description: Its creator or the group's owner (canEdit).
+      responses:
+        '204':
+          description: Deleted
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /events/{eventId}/rsvp:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    put:
+      operationId: rsvpEvent
+      security: [{ bearerAuth: [] }]
+      description: >
+        Going. Members only (409 not_a_member); not for events that have
+        already ended (409 event_ended). Idempotent.
+      responses:
+        '200':
+          description: The event
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Event' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      operationId: cancelRsvp
+      security: [{ bearerAuth: [] }]
+      description: Not going after all. Idempotent.
+      responses:
+        '200':
+          description: The event
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Event' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /events/{eventId}/attendees:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    get:
+      operationId: listEventAttendees
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Who is going, most recent RSVP first. Users blocked either way are left out.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserListPage' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /collections/{collectionId}/share-link:
+    parameters:
+      - name: collectionId
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      operationId: createShareLink
+      security: [{ bearerAuth: [] }]
+      description: >
+        Your own public collections only (409 collection_private otherwise).
+        A collection has at most one link: asking again returns it (200).
+        Making the collection private revokes it.
+      responses:
+        '200':
+          description: The existing link
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ShareLink' }
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ShareLink' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      operationId: revokeShareLink
+      security: [{ bearerAuth: [] }]
+      description: Stops the link working. Idempotent.
+      responses:
+        '204':
+          description: Revoked
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /share/{token}:
+    parameters:
+      - name: token
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      operationId: resolveShareLink
+      security: [{ bearerAuth: [] }]
+      description: >
+        What a share link points at. 404 once revoked, if the collection was
+        made private or deleted, or if its owner has blocked you. (The web
+        fallback page for people without the app is a separate,
+        unauthenticated concern of the real backend.)
+      responses:
+        '200':
+          description: The shared collection
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SharedCollection' }
+        '404': { $ref: '#/components/responses/NotFound' }

@@ -13,6 +13,7 @@ import { PhotoCaptureScreen } from '@features/collection/screens/PhotoCaptureScr
 import { TagCategoriesScreen } from '@features/collection/screens/TagCategoriesScreen';
 import { PublicCollectionScreen } from '@features/collection/screens/PublicCollectionScreen';
 import { PublicItemScreen } from '@features/collection/screens/PublicItemScreen';
+import { SharedCollectionScreen } from '@features/collection/screens/SharedCollectionScreen';
 import type { ItemPrefill } from '@features/collection/types';
 import { PostDetailScreen } from '@features/feed/screens/PostDetailScreen';
 import { PostComposerScreen } from '@features/feed/screens/PostComposerScreen';
@@ -29,6 +30,14 @@ import { ReportScreen } from '@features/safety/screens/ReportScreen';
 import { BlockedUsersScreen } from '@features/safety/screens/BlockedUsersScreen';
 import type { ReportTargetType } from '@features/safety/api';
 import { WantFormScreen, type WantPrefill } from '@features/wishlist/screens/WantFormScreen';
+import { BadgesScreen } from '@features/badges/screens/BadgesScreen';
+import { BadgeDetailScreen } from '@features/badges/screens/BadgeDetailScreen';
+import { GroupDetailScreen } from '@features/groups/screens/GroupDetailScreen';
+import { GroupFormScreen } from '@features/groups/screens/GroupFormScreen';
+import { GroupMembersScreen } from '@features/groups/screens/GroupMembersScreen';
+import { EventDetailScreen } from '@features/groups/screens/EventDetailScreen';
+import { EventFormScreen } from '@features/groups/screens/EventFormScreen';
+import { EventAttendeesScreen } from '@features/groups/screens/EventAttendeesScreen';
 import type { FollowListKind } from '@features/profile/api';
 import { AvatarCaptureScreen } from '@features/profile/screens/AvatarCaptureScreen';
 import { EditProfileScreen } from '@features/profile/screens/EditProfileScreen';
@@ -61,14 +70,16 @@ export type RootStackParamList = {
   /** Someone else's public collection / item: read-only. */
   PublicCollection: { collectionId: string };
   PublicItem: { itemId: string };
+  /** A share link: resolves `token`, then becomes the collection's screen. */
+  SharedCollection: { token: string };
   UserProfile: { userId: string };
   EditProfile: undefined;
   AvatarCapture: undefined;
   FollowList: { userId: string; kind: FollowListKind };
   UserSearch: undefined;
   PostDetail: { postId: string };
-  /** `itemId`: "Share this find" — start the post linked to that item. */
-  PostComposer: { itemId?: string } | undefined;
+  /** `itemId`: "Share this find" — start the post linked to that item. `groupId`: post in that group. */
+  PostComposer: { itemId?: string; groupId?: string } | undefined;
   PostPhotoCapture: undefined;
   LinkItemPicker: undefined;
   Notifications: undefined;
@@ -85,6 +96,18 @@ export type RootStackParamList = {
   BlockedUsers: undefined;
   /** Edit a want, or add one (optionally with what the barcode scanner found). */
   WantForm: { entryId: string } | { prefill?: WantPrefill } | undefined;
+  /** All of a user's badges (yours: with the ones still to earn). */
+  Badges: { userId: string };
+  /** One badge; `userId` defaults to you (links). */
+  BadgeDetail: { badgeId: string; userId?: string };
+  GroupDetail: { groupId: string };
+  /** No groupId = create. */
+  GroupForm: { groupId?: string } | undefined;
+  GroupMembers: { groupId: string };
+  EventDetail: { eventId: string };
+  /** Plan an event in `groupId`, or edit `eventId`. */
+  EventForm: { groupId: string } | { eventId: string };
+  EventAttendees: { eventId: string };
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -100,7 +123,7 @@ function SplashScreen() {
 
 export function RootNavigator() {
   const theme = useTheme();
-  const { t } = useTranslation(['collections', 'profile', 'feed', 'notifications', 'trades', 'wishlist', 'safety']);
+  const { t } = useTranslation(['collections', 'profile', 'feed', 'notifications', 'trades', 'wishlist', 'safety', 'badges', 'groups', 'events']);
   const status = useAuthStore(s => s.status);
   const hydrate = useAuthStore(s => s.hydrate);
 
@@ -137,6 +160,7 @@ export function RootNavigator() {
               <Stack.Screen name="ItemForm" component={ItemFormScreen} options={{ title: t('titles.addItem') }} />
               <Stack.Screen name="PublicCollection" component={PublicCollectionScreen} options={{ title: '' }} />
               <Stack.Screen name="PublicItem" component={PublicItemScreen} options={{ title: '' }} />
+              <Stack.Screen name="SharedCollection" component={SharedCollectionScreen} options={{ title: '' }} />
               <Stack.Screen name="UserProfile" component={UserProfileScreen} options={{ title: '' }} />
               <Stack.Screen name="EditProfile" component={EditProfileScreen} options={{ title: t('profile:titles.editProfile') }} />
               <Stack.Screen name="FollowList" component={FollowListScreen} options={{ title: '' }} />
@@ -152,6 +176,14 @@ export function RootNavigator() {
               <Stack.Screen name="Report" component={ReportScreen} options={{ title: t('safety:report.title'), presentation: 'modal' }} />
               <Stack.Screen name="BlockedUsers" component={BlockedUsersScreen} options={{ title: t('safety:block.listTitle') }} />
               <Stack.Screen name="WantForm" component={WantFormScreen} options={{ title: t('wishlist:form.addTitle') }} />
+              <Stack.Screen name="Badges" component={BadgesScreen} options={{ title: t('badges:listTitle') }} />
+              <Stack.Screen name="BadgeDetail" component={BadgeDetailScreen} options={{ title: t('badges:detailTitle') }} />
+              <Stack.Screen name="GroupDetail" component={GroupDetailScreen} options={{ title: '' }} />
+              <Stack.Screen name="GroupForm" component={GroupFormScreen} options={{ title: t('groups:form.newTitle'), presentation: 'modal' }} />
+              <Stack.Screen name="GroupMembers" component={GroupMembersScreen} options={{ title: t('groups:members.title') }} />
+              <Stack.Screen name="EventDetail" component={EventDetailScreen} options={{ title: t('events:detail.title') }} />
+              <Stack.Screen name="EventForm" component={EventFormScreen} options={{ title: t('events:form.newTitle'), presentation: 'modal' }} />
+              <Stack.Screen name="EventAttendees" component={EventAttendeesScreen} options={{ title: t('events:attendees.title') }} />
             </Stack.Group>
             <Stack.Group screenOptions={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }}>
               <Stack.Screen name="BarcodeScanner" component={BarcodeScannerScreen} />

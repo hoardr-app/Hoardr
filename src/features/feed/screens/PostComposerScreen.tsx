@@ -11,6 +11,7 @@ import { toFileUri } from '@shared/utils/image';
 import type { RootStackParamList } from '@app/navigation/RootNavigator';
 import { useItem } from '@features/collection/api';
 import { Thumbnail } from '@features/collection/components/Thumbnail';
+import { useGroup } from '@features/groups/api';
 import { MAX_POST_LENGTH, useCreatePost } from '../api';
 import { isDraftEmpty, usePostDraft } from '../draftStore';
 
@@ -47,11 +48,13 @@ function LinkedItem({ itemId, onRemove }: { itemId: string; onRemove: () => void
  */
 export function PostComposerScreen({ navigation, route }: Props) {
   const theme = useTheme();
-  const { t } = useTranslation(['feed', 'common']);
+  const { t } = useTranslation(['feed', 'common', 'groups']);
   const online = useIsOnline();
   const draft = usePostDraft();
   const create = useCreatePost();
   const presetItemId = route.params?.itemId;
+  const groupId = route.params?.groupId;
+  const group = useGroup(groupId ?? '', { enabled: Boolean(groupId) });
   const setItem = usePostDraft(s => s.setItem);
 
   // "Share this find" from an item.
@@ -73,7 +76,7 @@ export function PostComposerScreen({ navigation, route }: Props) {
 
   const post = () =>
     create.mutate(
-      { id: draft.id, text: draft.text, photoPath: draft.photoPath, itemId: draft.itemId },
+      { id: draft.id, text: draft.text, photoPath: draft.photoPath, itemId: draft.itemId, groupId: groupId ?? null },
       {
         onSuccess: () => {
           draft.reset();
@@ -101,6 +104,11 @@ export function PostComposerScreen({ navigation, route }: Props) {
         <Card accessibilityRole="alert">
           <Text>{t('composer.offline')}</Text>
         </Card>
+      ) : null}
+      {groupId ? (
+        <Text color="secondary" style={{ fontWeight: theme.typography.weights.medium }}>
+          {t('groups:composer.postingIn', { name: group.data?.name ?? '…' })}
+        </Text>
       ) : null}
 
       <View style={{ gap: theme.spacing.xs }}>

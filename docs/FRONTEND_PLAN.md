@@ -29,9 +29,11 @@ Scope: the mobile app only (`C:\Users\ritti\AndroidStudioProjects\HoardrApp`). T
 
 **Phase B (§2) is implemented** and was run on an Android emulator against the mock server — see "Phase B status" under §2. The one thing not yet seen working is a real push arriving (needs the Firebase service-account key on the mock server).
 
+**Phase D (§2) is implemented** — badges, groups, events and share links, built and run against the mock server. See "Phase D status" under §2. Phase E (shelf customization, trade chains) waits for real users.
+
 **Phase C (§2) is implemented** — the trading core: wishlist and fuzzy-matched suggestions, trade offers with counteroffers, accepting, confirming receipt with proof photos, ratings, trade notifications, and reporting / blocking — and the full trade lifecycle was run on an Android emulator against the mock server. See "Phase C status" under §2.
 
-Not done yet: Phase D, the shelf/display-case customization UI, and Storybook/visual catalog for the design system.
+Not done yet: Phase E (shelf/display-case customization and trade chains — waits for real users), and Storybook/visual catalog for the design system.
 
 ### Glossary — the three dev-time processes (easy to mix up)
 - **Gradle** (`./gradlew assembleDebug` / `npm run android`'s build step): compiles native Kotlin/Java/C++ into the installed `.apk`. Only needs re-running when native code/dependencies change.
@@ -316,11 +318,95 @@ Done — C1–C9 above (each has its own notes), 245 Jest tests, `tsc` and `esli
 - Driving the other side of a trade from one device: `/dev/simulate` with `trade_propose` / `trade_counter` / `trade_accept` / `trade_decline` / `trade_withdraw` / `trade_confirm` / `trade_cancel` / `trade_rate` / `match` and `"actor": "<email>"` — see `mock-server/README.md` "Trading". Screens refresh on pull-to-refresh, on opening a trade, and on returning to the app (or instantly with real pushes).
 - The seed data gives the demo user an offer from Jonas waiting on them (3 versions), an offer to Mira, an accepted trade with Ana (Ana already confirmed, with a photo), a declined and a completed trade, and matches with everyone.
 
-### Phase D — Polish & growth features (maps to architecture Phase 6, v2)
-- Shelf/display-case drag-and-drop customization (Reanimated + Gesture Handler) — build this once the functional collection view has been validated with real users.
-- Groups, events, badges/milestones screens.
-- Shareable public collection page (deep-link + possibly a web fallback view, out of scope for the RN app itself).
-- Multi-party trade chain visualization — needs real design input once the backend's chain-detection output shape is finalized; don't build the UI speculatively.
+The original "Phase D — Polish & growth features" (architecture Phase 6, v2) was split in two (2026-10-29): what can be built and checked against the mock server goes in **Phase D**; what only makes sense once real people use the app goes in **Phase E**.
+
+### Phase D — Growth features, built against the mock (maps to architecture Phase 6, v2)
+- Badges / milestones, groups, events, and shareable public collection links.
+- All of it can be driven from one device the same way Phases B and C were: seeded users plus `/dev/simulate` play the other people.
+
+#### Phase D step plan
+Contract-first, same as Phases A–C: D1 lands the whole Phase D contract + mock before any screen. Each later step is demoable on its own.
+
+**Decisions this plan assumes:**
+- **Badges are defined and awarded by the server** (`GET /badges` catalog, `GET /users/{id}/badges`, a `badge_earned` notification); the app only shows them. Milestones are server rules (first item, 10/100 items, first trade, 5 trades, first 5★ rating, first post …), so a real backend can change them without an app release.
+- **Groups live on the Discover tab** as a third segment (Matches / Wants / **Groups**), not a sixth tab.
+- **Public groups only** for now: anyone can find, read and join a group. Private / invite-only groups add visibility and moderation rules (and blocking interactions) that aren't worth designing before real use.
+- **Group posts are ordinary posts with a `groupId`**: same `PostCard`, reactions, comments, reporting, composer. They show in the group's feed, not in the Following / Everyone feeds.
+- **Events belong to a group**; any member can create one. Location is **free text + city** — no maps (would need a native maps library and an API key). RSVP is going / not going.
+- **Share links**: the server issues an `https` URL per public collection (`POST /collections/{id}/share-link`, revocable). Inside the app the link resolves via `GET /share/{token}` to the public collection screen. The mock uses a placeholder host; real Android App Links / iOS Universal Links need a real domain (`assetlinks.json`, `apple-app-site-association`) and the web fallback page is a web/backend task — both noted, not built here.
+- **Writes are online-only** (like social and trading writes); your own groups / badges are persisted for offline reading, other people's data isn't (`['public', …]` / `['users', …]` rules from Phase B).
+- **Out of scope for Phase D**: everything in Phase E, a real push end to end (needs the Firebase service-account key), Detox (pre-beta item, §6).
+
+**Steps:**
+- **D0 — Housekeeping** ✅:
+  - **CI**: `.github/workflows/ci.yml` — `npm ci`, `tsc --noEmit`, `eslint .`, `jest --ci` on every PR and push to `main` (Node 24, Ubuntu). No native builds or Detox yet.
+  - **Test files that kept Jest alive** (C5 notes): queries marked `NOT_PERSISTED` carry their own 10-minute `gcTime`, which overrides the test client's `gcTime: Infinity`, so their cache-GC timers outlived the test. `jest.afterEnv.js` now gives React Query a timeout provider whose timers are `unref`'d — they fire the same, they just don't keep the process alive. `UserSearchScreen`, `WantFormScreen` and `TradeComposerScreen` now exit on their own.
+- **D1 — Contract + mock server** ✅ (details, seed data and the `/dev/simulate` actions in `mock-server/README.md` "Growth (Phase D)"; checked with an end-to-end HTTP script covering every new endpoint and error path — 20 checks; the mock server still has no automated tests of its own):
+  - Badges: `GET /users/{id}/badges` → `UserBadge` (`badge`, `earnedAt`, `progress` — own list only, with the unearned ones). Ten server-defined badges (`id` is a stable slug the app can translate; `name`/`description` are the English fallback), `category` collecting / social / trading / community, `target`.
+  - Groups: `GET /groups?scope=mine|suggested|all&q=` (paged), `POST /groups` (client id; 409 `name_taken`), `GET/PATCH/DELETE /groups/{id}` (owner only → 403, the contract's first `Forbidden` response), `PUT/DELETE /groups/{id}/membership` (409 `owner_cannot_leave`), `GET /groups/{id}/members` (`GroupMember`: `UserListEntry` + `role` + `joinedAt`), `GET /groups/{id}/posts`. `Group` carries `owner`, `memberCount`, `upcomingEventCount`, `myRole` (owner / member / null).
+  - Group posts: `CreatePostRequest.groupId` (409 `not_a_member`), `Post.group` (`GroupSummary`, **optional** in the schema so existing fixtures stay valid). Not in `GET /feed`; still on the author's profile.
+  - Events: `GET /groups/{id}/events?when=upcoming|past`, `POST /groups/{id}/events` (client id, members only; creator is going; members get `event_created`), `GET /me/events` (upcoming, going), `GET/PATCH/DELETE /events/{id}` (`canEdit`: creator or group owner), `PUT/DELETE /events/{id}/rsvp` (409 `not_a_member` / `event_ended`), `GET /events/{id}/attendees`. `event_reminder` a day before (mock: checked every minute).
+  - Share links: `POST/DELETE /collections/{id}/share-link` (public only — 409 `collection_private`; one per collection), `Collection.shareLink` (owner only, optional), `GET /share/{token}` → `SharedCollection` (`collection`, `owner`). Making a collection private or deleting it revokes the link.
+  - Notifications: `badge_earned` (actor = you), `event_created`, `event_reminder`; optional `badgeId` / `groupId` / `eventId` on `Notification`. Reports: `group` and `event` targets. Blocking hides the other person's group posts, memberships, events and RSVPs.
+  - Regenerated `schema.ts`; `tsc`, `eslint` and all 245 Jest tests still pass.
+- **D2 — Data layer** ✅ (tests only):
+  - `features/badges/api.ts`: `useUserBadges(userId)` under `['users', id, 'badges']` (yours persisted, others' `NOT_PERSISTED` — so blocking and profile refreshes cover them), `useMyBadge(badgeId)`.
+  - `features/groups/api.ts` (groups **and** events — one feature folder): `groupKeys` (lists under `['groups', 'list', scope, q]`, one group at `['groups', id]`, members) and `eventKeys` (`['events', 'group', groupId, when]`, `['events', 'mine']`, one event, attendees). **Group posts are cached under `['feed', 'group', id]`**, so the feed's `patchPost` (reactions, comment counts, deleting) reaches them unchanged. Persisted: your groups (`scope=mine`, no search) and the events you're going to; the rest is session-only. Reads: `useGroups(scope, q)`, `useGroup` (placeholder from any cached list), `useGroupMembers`, `useGroupPosts`, `useGroupEvents(groupId, when)`, `useMyEvents`, `useEvent`, `useEventAttendees`. Writes (online-only, `networkMode: 'always'`): `useCreateGroup` / `useCreateEvent` (draft client ids), `useUpdateGroup`, `useDeleteGroup`, `useUpdateEvent`, `useDeleteEvent`, and **optimistic** `useSetMembership` / `useSetRsvp` (applied to every cached copy, rolled back on error). Writes that can earn a badge refetch your badges. `hasEnded(event)`.
+  - `useCreatePost` takes an optional `groupId`: a group post goes to the top of that group's list instead of the feeds (and `groupId` is only sent when set).
+  - Blocking also drops the person from cached group members, event attendees and events they created, then refetches groups and events.
+  - `apiErrorCode(error)` in `shared/api/errors.ts` (the generic form of `tradeErrorCode`). Persisted-cache `buster` → `v5-growth`.
+  - The i18n namespaces (`badges`, `groups`, `events`) and deep links come with their screens (D3–D6).
+- **D3 — Badges** ✅ (tests only — not yet tried on a device). `features/badges` (`badges` i18n namespace):
+  - **On every profile** (`ProfileBadges` in `ProfileView`, under the header): the earned badges as a horizontal row of medallions (`BadgeIcon`: the category's icon on the brand colour once earned, muted with a lock until then — decorative, the name is always next to it). Your own adds "N of 10 earned" and **All badges**; others' lists only hold what they've earned. Pull-to-refresh refreshes badges too.
+  - **`BadgesScreen`** (route `Badges: { userId }`): Earned / Still to earn grids; unearned ones show "9 of 10".
+  - **`BadgeDetailScreen`** (route `BadgeDetail: { badgeId, userId? }` — `userId` defaults to you): name, category, how to earn it, "Earned 3 Oct 2026" or "Not earned yet" with a progress bar. Deep link `hoardr://badges/:badgeId` (what `badge_earned` links to).
+  - **Names and descriptions are translated per badge id** (`badges:names.*`); a badge this app version doesn't know falls back to the server's English (`useBadgeText`).
+  - **Inbox**: "You earned a badge: See you there" (translated name; tap → the badge). A push with a `/badges/…` link refetches your badges; one with an `/events/…` link refetches events (for D5).
+- **D4 — Groups** ✅ (tests only — not yet tried on a device). `features/groups` (`groups` i18n namespace):
+  - **Discover › Groups** (third segment, `hoardr://discover/groups`; `GroupsSegment`): "New group", a debounced name search (2+ letters, all groups), otherwise **Your groups** (persisted — shown offline) and **Groups to join** (biggest first, "Show more"). `GroupRow`: initials avatar, members, upcoming events, a Yours / Member badge.
+  - **`GroupDetailScreen`** (route `GroupDetail`, deep link `hoardr://groups/:groupId`): initials avatar, name, description, "Started by …" (→ profile), "N members" (→ `GroupMembersScreen`, owner marked), **Join group / Leave group** (optimistic; leaving confirms that your RSVPs go too; the owner can't leave), the group's posts with "Post in this group" for members ("Join the group to post in it." otherwise). "⋯": the owner gets Edit / Delete (confirmed: posts and events go too); others Report group (with a block offer for the owner afterwards, like every report). A deleted group says so.
+  - **`GroupFormScreen`** (modal route `GroupForm`, create or `{ groupId }` to edit): name + optional description (RHF + zod mirroring the server), one client id per draft; `name_taken` shows on the name field. Created → `replace` with the new group.
+  - **Group posts**: the composer takes `groupId` ("Posting in LEGO Star Wars Fans"); `PostCard` shows "in *group*" (→ the group) under the author — except inside that group (`showGroup={false}`).
+- **D5 — Events** ✅ (tests only — not yet tried on a device). In `features/groups` (`events` i18n namespace):
+  - **On the group screen** (`GroupEvents`, above the posts): what's coming up (`EventRow`: a calendar-leaf date, title, "Sat, 1 Nov 2026, 18:00 – 21:00", city, "N going", a "You're going" badge), "Plan an event" for members, past events on request.
+  - **Discover › Groups** starts with **Your upcoming events** (`/me/events`, persisted — shows offline) when there are any.
+  - **`EventDetailScreen`** (route `EventDetail`, deep link `hoardr://events/:eventId`): title, "In *group*" (→ the group), when, where (location + city), details, "N going" (→ `EventAttendeesScreen`), "Planned by …". **I'm going / Not going after all** (optimistic); someone not in the group is pointed to it ("Join LEGO Star Wars Fans to say you're going."); an ended event says "This event is over." "⋯": the creator or group owner gets Edit / Delete (confirmed); others Report event.
+  - **`EventFormScreen`** (modal route `EventForm`: `{ groupId }` to plan, `{ eventId }` to edit): title, **date and start time as steppers** (« ‹ Sat, 1 Nov 2026 › » by day / week, − 18:00 + by 30 minutes; one `adjustable` control each for screen readers), duration chips (not set / 1–4 hours), where, city, details. Starts tomorrow at 18:00 for 3 hours. **No native date picker**: `@react-native-community/datetimepicker` would mean a native rebuild for a mock-only phase — worth swapping in once real users try it. Times in the past are refused before sending; editing doesn't resend an unchanged start (it may already have passed). One client id per draft.
+  - Dates and times use the device locale (`formatDateTime`, `formatDay`, `formatTime`, `formatTimeRange` in `shared/utils/format.ts`).
+  - **Inbox**: "Mira K. planned an event in one of your groups" / "Coming up within a day — you're going", both quoting the event's title and opening it.
+- **D6 — Share links** ✅ (tests only — not yet tried on a device):
+  - **`ShareCollectionCard`** on your own public collections (under the stats): "Share collection" makes the link (`features/collection/shareApi.ts`, online-only) and opens the system share sheet (RN `Share`, no native module) with "*name* — my collection on Hoardr: *url*"; once there's a link, "Share link" again or **Stop sharing** (confirmed). The link rides on the cached collection (`Collection.shareLink`). Private collections show nothing (the server revokes the link when one is made private). A collection created offline and not yet synced says so instead of failing vaguely.
+  - **`SharedCollectionScreen`** (route `SharedCollection: { token }`, deep links `hoardr://share/:token` and the https share URL): looks the link up, then `replace`s itself with the read-only `PublicCollection` — or your own `CollectionDetail` if it's yours. A revoked / private / deleted link: "This link doesn't work any more".
+  - **https links**: `env.shareLinkBaseUrl` (`SHARE_LINK_BASE_URL`, default `https://hoardr.app/c`, matching the mock's `SHARE_BASE_URL`) — its origin is a linking prefix and `c/<token>` resolves to `share/<token>` (`resolvePathAlias`), so pasted / in-app https links open the right screen. **Not done, on purpose**: the native side of App Links / Universal Links (Android `autoVerify` intent filter for the host, iOS associated-domains entitlement) — that needs the real domain to exist and serve `assetlinks.json` / `apple-app-site-association`, and a web fallback page for people without the app; both are backend/web tasks. Until then a tapped https link opens the browser, and `hoardr://share/<token>` is the way to try it (`adb shell am start -a android.intent.action.VIEW -d hoardr://share/demo-mira-ucs`).
+- **D7 — Verify** ✅: see "Phase D status" below.
+
+#### Phase D status
+Done — D0–D6 above (each has its own notes), 279 Jest tests, `tsc` and `eslint` clean (0 errors). Commits D0–D7 on `phase-d-growth`. No native changes in Phase D (no rebuild needed after Phase C's).
+
+**Milestone 5 run on a device (Android emulator, API 37, against the mock server):**
+- Discover › Groups: Your groups (LEGO Star Wars Fans, "Member"), Groups to join, search box, New group.
+- The LEGO group: description, "Started by Mira K.", 3 members, Leave group; Events (build night tomorrow, swap meet, "Show past events"); posts. **Said I'm going** to the build night (3 going, "You're going.", Not going after all) → that earned **See you there**.
+- **Posted in the group** from "Post in this group" ("Posting in LEGO Star Wars Fans") → top of the group's posts; on my profile it reads "in LEGO Star Wars Fans"; not in the Following / Everyone feeds.
+- **Inbox**: "Jonas P. planned an event in one of your groups “Minifig swap”" (`/dev/simulate event_create`), "Coming up within a day — you're going “UCS build night”" (the mock's reminder check, right after the RSVP), "You earned a badge: See you there" → the badge screen ("Earned Oct 29, 2026").
+- **Profile → All badges**: 6 earned, 4 still to earn with progress (Shelf starter 9 of 10, Hoarder 9 of 100, Crowd pleaser 2 of 10, Seasoned trader 3 of 5).
+- **Share links**: `adb … -d hoardr://share/demo-mira-ucs` from outside the app → Mira's UCS LEGO, read-only. On my own LEGO collection: Share collection → the system share sheet with "LEGO Star Wars — my collection on Hoardr: https://hoardr.app/c/…"; afterwards the card offers Share link / Stop sharing.
+- **Planned an event** (Plan an event → title, date stepper » one week, time + 1 hour, 3 hours, where, city) → opened as "Sat, Nov 7, 2026, 7:00 PM – 10:00 PM", Cafe Central, Vienna, 1 going, "Planned by Demo Collector".
+
+**Found and fixed on the device:** the seeded Phase D notifications (backdated badges and "planned an event") arrived unread, so the inbox badge started at 19. The mock now marks them read at startup.
+
+**Not yet verified:**
+- On the device: creating / editing / deleting a group, leaving one, the members and attendees lists, editing / deleting an event, past events, reporting a group or event, Stop sharing, a revoked link, offline behaviour of the new screens, the screen-reader paths (adjustable steppers) — all covered by Jest, not tried by hand.
+- Real pushes for badges and events (same Firebase service-account key as Phases B/C); tapping an https share link outside the app (needs the real domain — see D6).
+- iOS (no Mac).
+
+**Things to know when running it:**
+- Seeded: the demo user is in **LEGO Star Wars Fans** (Mira's; build night tomorrow, swap meet in 12 days) and not in Retro Game Hunters / Pokémon TCG Traders; *Shelf starter* is one item away; `hoardr://share/demo-mira-ucs` is a working share link. `/dev/simulate` actions: `group_post`, `event_create`, `event_reminder`, `group_join` (`mock-server/README.md` "Growth (Phase D)").
+- Small polish noticed, not changed: the All badges grid is left-aligned (three per row with space on the right on a medium phone).
+
+### Phase E — Features that need real users (maps to architecture Phase 6, v2)
+**To be implemented once there are real users testing the app** (the closed beta or later) — not before. Both features depend on things a mock and one test device can't give us:
+- **Shelf / display-case drag-and-drop customization** (Reanimated + Gesture Handler). The plan always said to build it after the functional collection view has been validated with real users, and the architecture doc flags it as the highest-risk UI (performance on low-end Android, and whether people want it at all). Outline for when it starts: a throwaway drag spike on Gesture Handler v3 (`ReorderableList` uses PanResponder because the drag libraries target GH2) profiled on a low-end device; then a read-only shelf view; then the editor (screen-reader alternative: "move to shelf N, position M"); then layout persistence through the outbox, with the grid/list view kept as the fallback.
+- **Multi-party trade chain visualization** — needs real design input and the backend's finalized chain-detection output; the architecture doc wants it validated with real users before building, and it only matters once there are enough active traders for chains to exist. Until then the inbox already shows unknown notification types ("New activity from …").
 
 ---
 
@@ -360,7 +446,8 @@ CI (GitHub Actions, per architecture doc §9.3): on every PR run `tsc --noEmit`,
 - **Milestone 2 (Phase A)**: a user can sign up, scan a barcode, see it resolved against the catalog, save it with a photo and condition grade, and see it in their collection list — against the mocked API, then re-verified against the real backend once Phase 2 backend work lands.
 - **Milestone 3 (Phase B)**: a user can post about a find, see others' posts in a feed, comment/react, and receive a push notification when someone interacts with their content.
 - **Milestone 4 (Phase C)**: two test accounts can complete a full trade — propose, counter, accept, mark complete with proof photo, rate each other — with reporting available throughout. This is the closed-beta gate from the architecture doc.
-- **Milestone 5 (Phase D)**: shelf customization, groups/events, and badges are live; app is feature-complete for public launch pending the architecture doc's Phase 5 hardening (load/security testing, store listing, phased rollout).
+- **Milestone 5 (Phase D)**: badges, groups/events and shareable collection links work against the mocked API — a user can earn a badge, join a group, post in it, RSVP to an event, and share a collection link that opens in the app.
+- **Milestone 6 (Phase E)**: shelf customization and multi-party trade chains are live, validated with real users; app is feature-complete for public launch pending the architecture doc's Phase 5 hardening (load/security testing, store listing, phased rollout).
 
 ---
 
@@ -379,3 +466,4 @@ Foundations (§1) are done — items 1–5 below (the original plan) are complet
 8. Add the GitHub Actions CI workflow from §4 (`tsc`, `eslint`, `jest` on every PR) — not yet created.
 9. ~~Phase B~~ Done — see "Phase B status" in §2. **Next**: see a real push end to end (Firebase service-account key on the mock server), then start Phase C (trading core) — contract-first again: trades/wishlist endpoints in `openapi.yaml` + `mock-server` before any screens.
 10. ~~Phase C~~ Done — see "Phase C status" in §2. **Next**: before the closed beta (Milestone 4 is its gate), a real push end to end, Detox for the trade lifecycle, the CI workflow (item 8), and the test files that keep Jest alive on their own (C5 notes); then Phase D.
+11. ~~Phase D~~ Done — see "Phase D status" in §2. **Next**: the closed beta (Milestone 4's gate still wants a real push end to end and Detox for the trade lifecycle); Phase E starts once real users are testing the app.

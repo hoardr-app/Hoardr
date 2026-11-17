@@ -17,6 +17,8 @@ const {
   reactions,
   notifications,
   devices,
+  groups,
+  groupMembers,
 } = require('./data/store');
 const { requireAuth } = require('./auth');
 const { hasBlocked, isBlockedBetween } = require('./blocking');
@@ -33,6 +35,8 @@ const PREVIEW_LENGTH = 100;
 const UPLOAD_URL_TTL_MS = 15 * 60 * 1000;
 
 const now = () => new Date().toISOString();
+const conflict = (res, code, message) => res.status(409).json({ error: { code, message, details: null } });
+const isGroupMember = (groupId, userId) => groupMembers.some(m => m.groupId === groupId && m.userId === userId);
 const excerpt = text => (text.length > PREVIEW_LENGTH ? `${text.slice(0, PREVIEW_LENGTH - 1)}…` : text);
 
 // ---- serializers ----
@@ -124,6 +128,7 @@ function serializePost(post, req) {
       : null,
     ...serializeReactions(post.id, req),
     commentCount: [...comments.values()].filter(c => c.postId === post.id).length,
+    group: post.groupId && groups.has(post.groupId) ? { id: post.groupId, name: groups.get(post.groupId).name } : null,
     createdAt: post.createdAt,
   };
 }
@@ -188,12 +193,22 @@ function pushText(n, actor) {
       return { title: `${name} rated your trade ${'★'.repeat(n.rating)}`, body: n.preview ?? '' };
     case 'match_found':
       return { title: `${name} has something you want`, body: n.preview ?? '' };
+    case 'badge_earned':
+      return { title: 'New badge!', body: `You earned “${n.preview}”` };
+    case 'event_created':
+      return { title: `${name} planned an event`, body: n.preview ?? '' };
+    case 'event_reminder':
+      return { title: 'Coming up soon', body: n.preview ?? '' };
   }
 }
 
+const SELF_NOTIFICATION_TYPES = ['badge_earned', 'event_reminder'];
+
 // `at` backdates (seeding); `silent` skips the push (seeding).
 function notify(userId, fields, { at, silent } = {}) {
-  if (userId === fields.actorId) return null; // never for your own actions
+  // Never for your own actions — except badges (the "actor" is you) and
+  // reminders for events you created.
+  if (userId === fields.actorId && !SELF_NOTIFICATION_TYPES.includes(fields.type)) return null;
   const n = {
     id: `notif_${nanoid(8)}`,
     userId,
@@ -202,6 +217,9 @@ function notify(userId, fields, { at, silent } = {}) {
     tradeId: null,
     reaction: null,
     rating: null,
+    badgeId: null,
+    groupId: null,
+    eventId: null,
     preview: null,
     readAt: null,
     createdAt: at ?? now(),
@@ -290,13 +308,14 @@ function deleteComment(comment) {
   withdrawNotifications(n => n.commentId === comment.id);
 }
 
-function createPost(authorId, { id, text = '', photoKey = null, itemId = null, at } = {}) {
+function createPost(authorId, { id, text = '', photoKey = null, itemId = null, groupId = null, at } = {}) {
   const post = {
     id: id ?? `post_${nanoid(8)}`,
     authorId,
     text,
     photo: photoKey ? { key: photoKey, moderationStatus: 'pending' } : null,
     itemId,
+    groupId,
     createdAt: at ?? now(),
   };
   posts.set(post.id, post);
@@ -489,7 +508,8 @@ function registerSocialRoutes(router, { serializeCollection }) {
   router.get('/feed', requireAuth, (req, res) => {
     const scope = req.query.scope ?? 'following';
     if (!['following', 'everyone'].includes(scope)) return badRequest(res, 'scope must be following | everyone', { scope: 'invalid' });
-    let list = [...posts.values()].filter(p => notBlockedWith(req)(p.authorId));
+    // Group posts live in their group, not in the feeds.
+    let list = [...posts.values()].filter(p => !p.groupId && notBlockedWith(req)(p.authorId));
     if (scope === 'following') {
       const authors = new Set([req.userId, ...follows.filter(f => f.followerId === req.userId).map(f => f.followeeId)]);
       list = list.filter(p => authors.has(p.authorId));
@@ -513,9 +533,15 @@ function registerSocialRoutes(router, { serializeCollection }) {
     const itemId = body.itemId ?? null;
     if (itemId !== null && !linkableItem(itemId, req.userId)) errors.itemId = 'must be one of your items in a public collection';
     if (!text && photoKey === null) errors.text = 'a post needs text or a photo';
+    const groupId = body.groupId ?? null;
+    if (groupId !== null && typeof groupId !== 'string') errors.groupId = 'string or null';
     if (Object.keys(errors).length) return badRequest(res, 'Post is invalid', errors);
+    if (groupId !== null) {
+      if (!groups.has(groupId)) return notFound(res, 'Group');
+      if (!isGroupMember(groupId, req.userId)) return conflict(res, 'not_a_member', 'Join the group to post in it');
+    }
     if (photoKey) uploadTickets.delete(photoKey);
-    const post = createPost(req.userId, { id: resolved.id, text, photoKey, itemId });
+    const post = createPost(req.userId, { id: resolved.id, text, photoKey, itemId, groupId });
     res.status(201).json(serializePost(post, req));
   });
 
@@ -681,6 +707,12 @@ function devRouter(extraActions = {}) {
 
 module.exports = {
   registerSocialRoutes,
+  serializePost,
+  userListEntry,
+  sendPage,
+  notBlockedWith,
+  isGroupMember,
+  deletePost,
   devRouter,
   serializeMe,
   serializeProfile,

@@ -6,6 +6,7 @@ export const wishlistEn = {
     segmentLabel: 'Show',
     wants: 'Wants',
     matches: 'Matches',
+    groups: 'Groups',
   },
   matches: {
     loading: 'Looking for matches',

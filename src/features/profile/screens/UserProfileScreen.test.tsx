@@ -76,6 +76,7 @@ function mockProfileRoutes(extra: Parameters<typeof mockApi>[0] = {}) {
     'GET /users/{id}/trades': { body: { data: [trade], nextCursor: null } },
     'GET /users/{id}/posts': { body: { data: [], nextCursor: null } },
     'GET /users/{id}/wishlist': { body: { data: [want] } },
+    'GET /users/{id}/badges': { body: { data: [] } },
     ...extra,
   });
 }
@@ -238,4 +239,27 @@ test('the ⋯ menu can report them', async () => {
     user: { id: 'u_mira', name: 'Mira K.' },
   });
   alert.mockRestore();
+});
+
+test('shows the badges they have earned; one opens its screen', async () => {
+  mockProfileRoutes({
+    'GET /users/{id}/badges': {
+      body: {
+        data: [
+          {
+            badge: { id: 'first_trade', name: 'First trade', description: 'Complete your first trade.', category: 'trading', target: 1 },
+            earnedAt: '2026-10-01T00:00:00Z',
+            progress: null,
+          },
+        ],
+      },
+    },
+  });
+  const { findByRole, getByText, queryByRole } = await renderScreen();
+
+  await fireEvent.press(await findByRole('button', { name: 'First trade, earned' }));
+  expect(mockNavigation.push).toHaveBeenCalledWith('BadgeDetail', { badgeId: 'first_trade', userId: 'u_mira' });
+  expect(getByText('Badges')).toBeTruthy();
+  // Someone else's list is only what they've earned — no "All badges".
+  expect(queryByRole('button', { name: /^All badges/ })).toBeNull();
 });

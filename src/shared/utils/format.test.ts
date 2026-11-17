@@ -1,4 +1,4 @@
-import { formatDate, formatRelativeTime } from './format';
+import { formatDate, formatDateTime, formatRelativeTime, formatTime, formatTimeRange } from './format';
 
 const now = Date.parse('2026-10-23T12:00:00Z');
 const ago = (ms: number) => new Date(now - ms).toISOString();
@@ -23,4 +23,13 @@ test('older than a week shows the date', () => {
 
 test('a timestamp slightly in the future (clock skew) counts as now', () => {
   expect(formatRelativeTime(new Date(now + 5000).toISOString(), { now })).toBe('now');
+});
+
+test('a time range repeats the date only when it ends on another day', () => {
+  const start = '2026-11-07T17:00:00.000Z';
+  const sameDay = new Date(Date.parse(start) + 3 * 60 * 60 * 1000).toISOString();
+  const nextDay = new Date(Date.parse(start) + 26 * 60 * 60 * 1000).toISOString();
+  expect(formatTimeRange(start, null)).toBe(formatDateTime(start));
+  expect(formatTimeRange(start, sameDay)).toBe(`${formatDateTime(start)} – ${formatTime(sameDay)}`);
+  expect(formatTimeRange(start, nextDay)).toBe(`${formatDateTime(start)} – ${formatDateTime(nextDay)}`);
 });

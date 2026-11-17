@@ -12,6 +12,7 @@ import type { RootStackParamList } from '@app/navigation/RootNavigator';
 import type { DiscoverSegment, MainTabParamList } from '@app/navigation/MainTabNavigator';
 import { PRIORITIES, useDeleteWant, useMatches, useWishlist, type WishlistEntry } from '../api';
 import { MatchCard } from '../components/MatchCard';
+import { GroupsSegment } from '@features/groups/components/GroupsSegment';
 import { WantRow } from '../components/WantRow';
 
 const SECTION_TITLE_KEYS = { high: 'priority.sectionHigh', normal: 'priority.sectionNormal', low: 'priority.sectionLow' } as const;
@@ -182,7 +183,7 @@ function MatchesList({ header }: { header: React.ReactElement }) {
   );
 }
 
-/** The Discover tab: suggested trade matches, and your wishlist. */
+/** The Discover tab: suggested trade matches, your wishlist, and groups. */
 export function DiscoverScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -204,13 +205,20 @@ export function DiscoverScreen() {
       <View style={{ flexDirection: 'row', gap: theme.spacing.xs }} accessibilityRole="radiogroup" accessibilityLabel={t('discover.segmentLabel')}>
         <Chip label={t('discover.matches')} selected={segment === 'matches'} onPress={() => setSegment('matches')} />
         <Chip label={t('discover.wants')} selected={segment === 'wants'} onPress={() => setSegment('wants')} />
+        <Chip label={t('discover.groups')} selected={segment === 'groups'} onPress={() => setSegment('groups')} />
       </View>
     </View>
   );
 
   return (
     <View style={{ flex: 1, paddingTop: insets.top, backgroundColor: theme.colors.background }}>
-      {segment === 'wants' ? <WantsList header={header} /> : <MatchesList header={header} />}
+      {segment === 'wants' ? (
+        <WantsList header={header} />
+      ) : segment === 'groups' ? (
+        <GroupsSegment header={header} />
+      ) : (
+        <MatchesList header={header} />
+      )}
     </View>
   );
 }

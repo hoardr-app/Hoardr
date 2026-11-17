@@ -11,7 +11,7 @@ import { PostComposerScreen } from './PostComposerScreen';
 
 const navigation = { navigate: jest.fn(), goBack: jest.fn(), setOptions: jest.fn() };
 
-function renderScreen(params?: { itemId?: string }) {
+function renderScreen(params?: { itemId?: string; groupId?: string }) {
   return renderWithProviders(<PostComposerScreen navigation={navigation as never} route={{ key: 'k', name: 'PostComposer', params }} />);
 }
 
@@ -84,4 +84,19 @@ test('offline: explains, keeps the draft, and won’t post', async () => {
 
   expect(getByText('You’re offline — posting needs an internet connection. Your draft is kept.')).toBeTruthy();
   expect(getByRole('button', { name: 'Post' }).props.accessibilityState).toMatchObject({ disabled: true });
+});
+
+test('posting in a group says where it goes and sends the group', async () => {
+  const calls = mockApi({
+    'GET /groups/{id}': { body: { id: 'g_lego', name: 'LEGO Star Wars Fans', description: null, owner: me, memberCount: 3, upcomingEventCount: 0, myRole: 'member', createdAt: '2026-10-01T00:00:00Z' } },
+    'POST /posts': request =>
+      request.json().then(body => ({ status: 201, body: postFixture(body.id, { author: me, text: body.text, group: { id: 'g_lego', name: 'LEGO Star Wars Fans' } }) })),
+  });
+  const { getByLabelText, getByRole, findByText } = await renderScreen({ groupId: 'g_lego' });
+
+  expect(await findByText('Posting in LEGO Star Wars Fans')).toBeTruthy();
+  await fireEvent.changeText(getByLabelText('What did you find?'), 'Hello group');
+  await fireEvent.press(getByRole('button', { name: 'Post' }));
+  await waitFor(() => expect(navigation.goBack).toHaveBeenCalled());
+  expect(calls.find(c => c.method === 'POST')?.body).toMatchObject({ text: 'Hello group', groupId: 'g_lego' });
 });

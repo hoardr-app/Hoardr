@@ -18,12 +18,16 @@ const {
   seedCollection,
   DEFAULT_COLLECTION_SETTINGS,
   seedItem,
+  notifications,
 } = require('./data/store');
 const { issueTokens, requireAuth } = require('./auth');
 const { notFound, badRequest, publicBaseUrl, simulateModeration, resolveClientId } = require('./http');
 const { registerSocialRoutes, devRouter, serializeMe } = require('./social');
 const { registerTradingRoutes, devActions, serializeCatalogItem, offerableBy, onItemOfferable } = require('./trading');
 const { registerSafetyRoutes } = require('./safety');
+const { registerGroupRoutes, devActions: groupDevActions, sendDueReminders } = require('./groups');
+const { registerBadgeRoutes, awardAfterWrites, awardAll } = require('./badges');
+const { registerSharingRoutes, shareLinkField, revokeShareLinks } = require('./sharing');
 
 const PORT = process.env.PORT || 4000;
 const CONDITION_GRADES = ['sealed', 'mint', 'near_mint', 'good', 'played', 'loose', 'signed'];
@@ -38,6 +42,7 @@ app.use(morgan('dev'));
 
 const router = express.Router();
 router.use(express.json());
+router.use(awardAfterWrites);
 
 function itemsIn(collectionId) {
   return [...items.values()]
@@ -53,6 +58,7 @@ function serializeCollection(collection, req) {
     itemCount: list.length,
     totalEstimatedValue: list.reduce((sum, i) => sum + (i.estimatedValue ?? 0), 0),
     coverPhotoUrl: cover ? `${publicBaseUrl(req)}/mock-s3/${cover.key}` : null,
+    ...shareLinkField(collection, req),
   };
 }
 
@@ -368,6 +374,7 @@ router.patch('/collections/:collectionId', requireAuth, (req, res) => {
   const hidesItems = settings.visibility === 'private' || !settings.isTradeable;
   if (hidesItems && lockedItemsIn(collection.id).length) return itemInTrade(res);
   Object.assign(collection, { name }, settings);
+  if (collection.visibility === 'private') revokeShareLinks(collection.id);
   // Not tradeable (or private) any more: nothing in it can stay on offer.
   if (!collection.isTradeable) {
     itemsIn(collection.id).forEach(i => {
@@ -386,6 +393,7 @@ router.delete('/collections/:collectionId', requireAuth, (req, res) => {
     items.delete(item.id);
   }
   categoriesOf(collection.id).forEach(c => tagCategories.delete(c.id));
+  revokeShareLinks(collection.id);
   collections.delete(collection.id);
   res.status(204).send();
 });
@@ -671,14 +679,27 @@ router.post('/catalog/scan', requireAuth, (req, res) => {
 registerSocialRoutes(router, { serializeCollection });
 registerTradingRoutes(router);
 registerSafetyRoutes(router);
+registerGroupRoutes(router);
+registerBadgeRoutes(router);
+registerSharingRoutes(router, { serializeCollection });
 require('./data/socialSeed');
 require('./data/tradingSeed');
+require('./data/growthSeed');
+// Badges the seed data already earns, and reminders for events starting
+// within a day — both quietly, as if they'd happened earlier.
+awardAll({ silent: true, at: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString() });
+sendDueReminders({ silent: true });
+// Seeded badges and "planned an event" notices count as seen — otherwise the
+// demo inbox starts with a dozen unread rows nobody asked for.
+for (const n of notifications.values()) {
+  if (['badge_earned', 'event_created'].includes(n.type)) n.readAt = n.createdAt;
+}
 
 app.use('/api/v1', router);
 
 // Dev-only helpers (outside the contract) — see devRouter() in social.js and
 // devActions() in trading.js.
-app.use('/dev', devRouter(devActions()));
+app.use('/dev', awardAfterWrites, devRouter({ ...devActions(), ...groupDevActions() }));
 
 // ---- object storage stand-in (NOT part of the API contract) ----
 // Plays the role of S3/R2 + CDN. Real uploads go to the bucket's pre-signed
@@ -711,5 +732,7 @@ app.listen(PORT, () => {
   console.log('Other seeded users (same password): mira@hoardr.app, jonas@hoardr.app, ana@hoardr.app, sam@hoardr.app');
   console.log('Trigger a notification for the demo user: POST /dev/simulate with {"action": "react" | "comment" | "follow"} (see README)');
   console.log('Play the other side of a trade: POST /dev/simulate with {"action": "trade_propose" | "trade_counter" | "trade_accept" | "trade_decline" | "trade_withdraw" | "trade_confirm" | "trade_cancel" | "trade_rate" | "match"}');
+  console.log('Shared-collection link to try: hoardr://share/demo-mira-ucs');
+  console.log('Groups & events: POST /dev/simulate with {"action": "group_post" | "event_create" | "event_reminder" | "group_join"}');
   console.log(`Scannable demo barcodes: ${[...catalogByBarcode.keys()].join(', ')}`);
 });

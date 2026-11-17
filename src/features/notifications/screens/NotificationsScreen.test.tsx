@@ -138,3 +138,28 @@ test('trade and match notifications are worded, quoted where it helps, and open 
   await fireEvent.press(getByRole('button', { name: 'New activity from Jonas P.. 10 minutes ago' }));
   expect(mockLinkTo).toHaveBeenLastCalledWith('/trades/t1');
 });
+
+test('a badge is worded with its translated name (or the server’s for one this version doesn’t know)', async () => {
+  const me = { id: 'u_demo', displayName: 'Demo Collector', avatarUrl: null };
+  const badge = (id: string, badgeId: string, preview: string) =>
+    notification(id, { type: 'badge_earned', actor: me, postId: null, reaction: null, badgeId, preview, link: `hoardr://badges/${badgeId}`, readAt: '2026-10-01T00:00:00Z' });
+  mockApi({
+    'GET /notifications': { body: { data: [badge('n1', 'first_event', 'See you there'), badge('n2', 'brand_new', 'Brand new badge')], nextCursor: null } },
+  });
+  const { findByRole, getByRole } = await renderScreen();
+
+  await fireEvent.press(await findByRole('button', { name: 'You earned a badge: See you there. 10 minutes ago' }));
+  expect(mockLinkTo).toHaveBeenCalledWith('/badges/first_event');
+  expect(getByRole('button', { name: 'You earned a badge: Brand new badge. 10 minutes ago' })).toBeTruthy();
+});
+
+test('event notifications quote the event and open it', async () => {
+  const event = (id: string, type: string) =>
+    notification(id, { type, postId: null, reaction: null, groupId: 'g_lego', eventId: 'e1', preview: 'UCS build night', link: 'hoardr://events/e1', readAt: '2026-10-01T00:00:00Z' });
+  mockApi({ 'GET /notifications': { body: { data: [event('n1', 'event_created'), event('n2', 'event_reminder')], nextCursor: null } } });
+  const { findByRole, getByRole } = await renderScreen();
+
+  await fireEvent.press(await findByRole('button', { name: 'Mira K. planned an event in one of your groups. “UCS build night”. 10 minutes ago' }));
+  expect(mockLinkTo).toHaveBeenCalledWith('/events/e1');
+  expect(getByRole('button', { name: 'Coming up within a day — you’re going. “UCS build night”. 10 minutes ago' })).toBeTruthy();
+});

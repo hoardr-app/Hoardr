@@ -1,6 +1,7 @@
 import React from 'react';
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
+import { useQueryClient } from '@tanstack/react-query';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useTranslation } from 'react-i18next';
 import { Avatar, Button, ErrorState, Skeleton, StarRating, Text } from '@shared/components';
@@ -13,6 +14,8 @@ import { PostCard } from '@features/feed/components/PostCard';
 import { useAuthStore } from '@features/auth/store';
 import { useUserWishlist } from '@features/wishlist/api';
 import { WantRow } from '@features/wishlist/components/WantRow';
+import { ProfileBadges } from '@features/badges/components/ProfileBadges';
+import { badgeKeys } from '@features/badges/api';
 import { useTradeHistory, useUserCollections, useUserProfile, type FollowListKind } from '../api';
 import { TradeHistoryCard } from './TradeHistoryCard';
 
@@ -68,6 +71,7 @@ export function ProfileView({ userId, action, children, footer }: Props) {
   // Your own wishlist lives on the Discover tab; here it's what others want.
   const viewingSelf = useAuthStore(s => s.user?.id) === userId;
   const wants = useUserWishlist(userId, { enabled: !viewingSelf });
+  const queryClient = useQueryClient();
 
   if (profile.isError && !profile.data) {
     return isNotFound(profile.error) ? (
@@ -81,7 +85,14 @@ export function ProfileView({ userId, action, children, footer }: Props) {
   const isMe = data?.isMe ?? false;
   const openFollowList = (kind: FollowListKind) => navigation.push('FollowList', { userId, kind });
   const refresh = () =>
-    void Promise.all([profile.refetch(), collections.refetch(), posts.refetch(), trades.refetch(), ...(viewingSelf ? [] : [wants.refetch()])]);
+    void Promise.all([
+      profile.refetch(),
+      collections.refetch(),
+      posts.refetch(),
+      trades.refetch(),
+      queryClient.invalidateQueries({ queryKey: badgeKeys.user(userId) }),
+      ...(viewingSelf ? [] : [wants.refetch()]),
+    ]);
 
   return (
     <ScrollView
@@ -132,6 +143,8 @@ export function ProfileView({ userId, action, children, footer }: Props) {
       )}
 
       {children}
+
+      {data ? <ProfileBadges userId={userId} isMe={isMe} /> : null}
 
       <View style={{ gap: theme.spacing.md }}>
         <Text variant="title" accessibilityRole="header">

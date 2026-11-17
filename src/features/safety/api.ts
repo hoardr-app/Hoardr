@@ -59,11 +59,14 @@ function hideBlockedUser(queryClient: QueryClient, userId: string) {
   removeWhereInPages<{ author: { id: string } }>(queryClient, ['posts'], comment => comment.author?.id === userId);
   removeWhereInPages<{ actor: { id: string } }>(queryClient, ['notifications'], n => n.actor.id === userId);
   removeWhereInPages<{ id: string }>(queryClient, profileKeys.users, user => user.id === userId);
+  // Group members, event attendees, and events they created.
+  removeWhereInPages<{ id: string }>(queryClient, ['groups'], member => member.id === userId);
+  removeWhereInPages<{ id: string; createdBy?: { id: string } }>(queryClient, ['events'], e => e.id === userId || e.createdBy?.id === userId);
   queryClient.setQueryData<Match[]>(wishlistKeys.matches, matches => matches?.filter(m => m.user.id !== userId));
 }
 
 function refreshAfterBlockChange(queryClient: QueryClient, userId: string) {
-  for (const queryKey of [['users', userId], safetyKeys.blocked, ['feed'], ['notifications'], wishlistKeys.matches, tradeKeys.all]) {
+  for (const queryKey of [['users', userId], safetyKeys.blocked, ['feed'], ['notifications'], wishlistKeys.matches, tradeKeys.all, ['groups'], ['events']]) {
     void queryClient.invalidateQueries({ queryKey });
   }
 }

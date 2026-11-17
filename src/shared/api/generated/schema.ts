@@ -1052,7 +1052,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Report a user, item, post, comment or trade to the moderators. Only things you can see (404 otherwise); not your own. Reporting the same target again while your report is open returns that report (200). */
+        /** @description Report a user, item, post, comment, trade, group or event to the moderators. Only things you can see (404 otherwise); not your own. Reporting the same target again while your report is open returns that report (200). */
         post: operations["createReport"];
         delete?: never;
         options?: never;
@@ -1088,6 +1088,251 @@ export interface paths {
             cookie?: never;
         };
         get: operations["listBlockedUsers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/{userId}/badges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        /** @description Your own: every badge, earned ones first (most recent first), then the rest with your progress. Someone else's: only what they have earned. */
+        get: operations["listUserBadges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listGroups"];
+        put?: never;
+        /** @description You become its owner (and first member). */
+        post: operations["createGroup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/groups/{groupId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+            };
+            cookie?: never;
+        };
+        get: operations["getGroup"];
+        put?: never;
+        post?: never;
+        /** @description Owner only. Deletes the group's posts and events too. */
+        delete: operations["deleteGroup"];
+        options?: never;
+        head?: never;
+        patch: operations["updateGroup"];
+        trace?: never;
+    };
+    "/groups/{groupId}/membership": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Idempotent. */
+        put: operations["joinGroup"];
+        post?: never;
+        /** @description Idempotent. Also drops your RSVPs to the group's events. The owner cannot leave (409 owner_cannot_leave); they delete the group instead. */
+        delete: operations["leaveGroup"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/groups/{groupId}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+            };
+            cookie?: never;
+        };
+        get: operations["listGroupMembers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/groups/{groupId}/posts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+            };
+            cookie?: never;
+        };
+        /** @description Posts made in the group (POST /posts with groupId), newest first. Readable by anyone. */
+        get: operations["listGroupPosts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/groups/{groupId}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+            };
+            cookie?: never;
+        };
+        get: operations["listGroupEvents"];
+        put?: never;
+        /** @description Members only (409 not_a_member). Notifies the other members (event_created). You are marked as going. */
+        post: operations["createEvent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Upcoming events you are going to, soonest first. */
+        get: operations["listMyEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/events/{eventId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        get: operations["getEvent"];
+        put?: never;
+        post?: never;
+        /** @description Its creator or the group's owner (canEdit). */
+        delete: operations["deleteEvent"];
+        options?: never;
+        head?: never;
+        /** @description Its creator or the group's owner (canEdit). */
+        patch: operations["updateEvent"];
+        trace?: never;
+    };
+    "/events/{eventId}/rsvp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Going. Members only (409 not_a_member); not for events that have already ended (409 event_ended). Idempotent. */
+        put: operations["rsvpEvent"];
+        post?: never;
+        /** @description Not going after all. Idempotent. */
+        delete: operations["cancelRsvp"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/events/{eventId}/attendees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        get: operations["listEventAttendees"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/collections/{collectionId}/share-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Your own public collections only (409 collection_private otherwise). A collection has at most one link: asking again returns it (200). Making the collection private revokes it. */
+        post: operations["createShareLink"];
+        /** @description Stops the link working. Idempotent. */
+        delete: operations["revokeShareLink"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/share/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        /** @description What a share link points at. 404 once revoked, if the collection was made private or deleted, or if its owner has blocked you. (The web fallback page for people without the app is a separate, unauthenticated concern of the real backend.) */
+        get: operations["resolveShareLink"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1171,6 +1416,8 @@ export interface components {
             totalEstimatedValue: number;
             /** @description First photo of the most recently added item that has one. */
             coverPhotoUrl: string | null;
+            /** @description Owner only (absent for other people's collections and for collections created offline): the active share link, if any. */
+            shareLink?: components["schemas"]["ShareLink"] | null;
             /** Format: date-time */
             createdAt: string;
         };
@@ -1427,6 +1674,8 @@ export interface components {
             reactionCounts: components["schemas"]["ReactionCounts"];
             myReaction: components["schemas"]["ReactionType"] | null;
             commentCount: number;
+            /** @description Set when the post was made in a group. Group posts appear in the group (GET /groups/{id}/posts) and on the author's profile, not in GET /feed. */
+            group?: components["schemas"]["GroupSummary"] | null;
             /** Format: date-time */
             createdAt: string;
         };
@@ -1442,6 +1691,8 @@ export interface components {
             photoKey?: string | null;
             /** @description One of the author's own items, in a public collection. */
             itemId?: string | null;
+            /** @description Post in this group; you must be a member (409 not_a_member). */
+            groupId?: string | null;
         };
         PostPage: {
             data: components["schemas"]["Post"][];
@@ -1470,10 +1721,10 @@ export interface components {
             nextCursor: string | null;
         };
         /**
-         * @description trade_* notifications set `tradeId` and link to hoardr://trades/{id}. The actor is the trade partner (for trade_expired too). trade_confirmed = the partner confirmed receiving your items; trade_completed = both sides have now confirmed. match_found = the actor just listed an item matching your wishlist (`preview` is its title; link hoardr://matches). An app that doesn't know a type should still show the row and follow its link.
+         * @description trade_* notifications set `tradeId` and link to hoardr://trades/{id}. The actor is the trade partner (for trade_expired too). trade_confirmed = the partner confirmed receiving your items; trade_completed = both sides have now confirmed. match_found = the actor just listed an item matching your wishlist (`preview` is its title; link hoardr://matches). badge_earned = you earned `badgeId` (the actor is you; link hoardr://badges/{id}). event_created = a member of a group you're in created an event; event_reminder = an event you're going to starts within a day (both set `eventId` and `groupId`, `preview` is the event title, link hoardr://events/{id}; the actor is the event's creator). An app that doesn't know a type should still show the row and follow its link.
          * @enum {string}
          */
-        NotificationType: "post_reaction" | "post_comment" | "new_follower" | "trade_offer_received" | "trade_countered" | "trade_accepted" | "trade_declined" | "trade_withdrawn" | "trade_expired" | "trade_confirmed" | "trade_completed" | "trade_cancelled" | "trade_rated" | "match_found";
+        NotificationType: "post_reaction" | "post_comment" | "new_follower" | "trade_offer_received" | "trade_countered" | "trade_accepted" | "trade_declined" | "trade_withdrawn" | "trade_expired" | "trade_confirmed" | "trade_completed" | "trade_cancelled" | "trade_rated" | "match_found" | "badge_earned" | "event_created" | "event_reminder";
         /** @description The app builds the sentence from `type` + `actor` (so it's localized); `preview` is the text to quote, if any: the comment, a post excerpt, a trade offer's message, a cancellation reason, a rating comment, or the matching item's title. Notifications from users blocked either way are left out. */
         Notification: {
             id: string;
@@ -1486,6 +1737,12 @@ export interface components {
             reaction?: components["schemas"]["ReactionType"] | null;
             /** @description Set for trade_rated. */
             rating?: number | null;
+            /** @description Set for badge_earned. */
+            badgeId?: string | null;
+            /** @description Set for event_* types. */
+            groupId?: string | null;
+            /** @description Set for event_* types. */
+            eventId?: string | null;
             preview: string | null;
             /** @description In-app deep link to open on tap, e.g. hoardr://posts/{id} or hoardr://users/{id}. Push payloads carry the same value in data.link. */
             link: string;
@@ -1769,7 +2026,7 @@ export interface components {
             count: number;
         };
         /** @enum {string} */
-        ReportTargetType: "user" | "item" | "post" | "comment" | "trade";
+        ReportTargetType: "user" | "item" | "post" | "comment" | "trade" | "group" | "event";
         /** @enum {string} */
         ReportReason: "spam" | "scam" | "offensive" | "harassment" | "inappropriate_photo" | "counterfeit" | "other";
         CreateReportRequest: {
@@ -1803,6 +2060,154 @@ export interface components {
             /** @description Pass as ?cursor= for the next page; null on the last page. */
             nextCursor: string | null;
         };
+        /** @enum {string} */
+        BadgeCategory: "collecting" | "social" | "trading" | "community";
+        /** @description A milestone. Defined by the server so the rules can change without an app release. `id` is a stable slug (first_item, items_10, …); the app translates the names and descriptions of the ids it knows and falls back to `name` / `description` (English) for new ones. */
+        Badge: {
+            id: string;
+            name: string;
+            /** @description How to earn it. */
+            description: string;
+            category: components["schemas"]["BadgeCategory"];
+            /** @description How many of the counted thing it takes (1 for one-off milestones). */
+            target: number;
+        };
+        UserBadge: {
+            badge: components["schemas"]["Badge"];
+            /**
+             * Format: date-time
+             * @description Null while not earned yet (only in your own list).
+             */
+            earnedAt: string | null;
+            /** @description Your own list only: how far along you are towards `badge.target` (capped at the target). Null in other users' lists. */
+            progress: number | null;
+        };
+        UserBadgeList: {
+            data: components["schemas"]["UserBadge"][];
+        };
+        /** @enum {string} */
+        GroupRole: "owner" | "member";
+        /** @description How a group appears on a post or an event. */
+        GroupSummary: {
+            id: string;
+            name: string;
+        };
+        /** @description An interest group. All groups are public for now: anyone can find, read and join one; only members can post or create events. */
+        Group: {
+            id: string;
+            name: string;
+            description: string | null;
+            owner: components["schemas"]["UserSummary"];
+            memberCount: number;
+            upcomingEventCount: number;
+            /** @description Null when you are not a member. */
+            myRole: components["schemas"]["GroupRole"] | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        GroupPage: {
+            data: components["schemas"]["Group"][];
+            /** @description Pass as ?cursor= for the next page; null on the last page. */
+            nextCursor: string | null;
+        };
+        CreateGroupRequest: {
+            /**
+             * Format: uuid
+             * @description Optional client-generated id (UUID); repeating it returns the existing group (200).
+             */
+            id?: string;
+            /** @description Unique */
+            name: string;
+            description?: string | null;
+        };
+        /** @description Owner only. Partial update. */
+        UpdateGroupRequest: {
+            name?: string;
+            description?: string | null;
+        };
+        GroupMember: components["schemas"]["UserListEntry"] & {
+            role: components["schemas"]["GroupRole"];
+            /** Format: date-time */
+            joinedAt: string;
+        };
+        GroupMemberPage: {
+            data: components["schemas"]["GroupMember"][];
+            /** @description Pass as ?cursor= for the next page; null on the last page. */
+            nextCursor: string | null;
+        };
+        /**
+         * @description Only "going" for now; not going = no RSVP.
+         * @enum {string}
+         */
+        Rsvp: "going";
+        Event: {
+            id: string;
+            group: components["schemas"]["GroupSummary"];
+            title: string;
+            description: string | null;
+            /** Format: date-time */
+            startsAt: string;
+            /** Format: date-time */
+            endsAt: string | null;
+            /** @description Free text (venue / address). No coordinates. */
+            location: string;
+            city: string;
+            createdBy: components["schemas"]["UserSummary"];
+            goingCount: number;
+            myRsvp: components["schemas"]["Rsvp"] | null;
+            /** @description You created it or own its group. */
+            canEdit: boolean;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        EventPage: {
+            data: components["schemas"]["Event"][];
+            /** @description Pass as ?cursor= for the next page; null on the last page. */
+            nextCursor: string | null;
+        };
+        CreateEventRequest: {
+            /**
+             * Format: uuid
+             * @description Optional client-generated id (UUID); repeating it returns the existing event (200).
+             */
+            id?: string;
+            title: string;
+            description?: string | null;
+            /**
+             * Format: date-time
+             * @description Must be in the future.
+             */
+            startsAt: string;
+            /**
+             * Format: date-time
+             * @description After startsAt.
+             */
+            endsAt?: string | null;
+            location: string;
+            city: string;
+        };
+        /** @description Partial update; same rules as CreateEventRequest, except that an unchanged startsAt may already be in the past. */
+        UpdateEventRequest: {
+            title?: string;
+            description?: string | null;
+            /** Format: date-time */
+            startsAt?: string;
+            /** Format: date-time */
+            endsAt?: string | null;
+            location?: string;
+            city?: string;
+        };
+        ShareLink: {
+            token: string;
+            /** @description https link to hand out (e.g. https://hoardr.app/c/{token}). Opens the app where it is installed (App Links / Universal Links), a web page otherwise. In the app it resolves via GET /share/{token}. */
+            url: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        SharedCollection: {
+            collection: components["schemas"]["Collection"];
+            owner: components["schemas"]["UserSummary"];
+        };
     };
     responses: {
         /** @description Not found (or not visible to you) */
@@ -1823,8 +2228,17 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description The request conflicts with the current state; error.code says how: item_in_trade, item_unavailable, offer_changed, not_your_turn, trade_closed, already_confirmed, already_rated, already_wanted, blocked, id_conflict. */
+        /** @description The request conflicts with the current state; error.code says how: item_in_trade, item_unavailable, offer_changed, not_your_turn, trade_closed, already_confirmed, already_rated, already_wanted, blocked, id_conflict, name_taken, not_a_member, owner_cannot_leave, event_ended, collection_private. */
         Conflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description You can see this but not change it (e.g. a group you don't own) */
+        Forbidden: {
             headers: {
                 [name: string]: unknown;
             };
@@ -1849,6 +2263,8 @@ export interface components {
         UserId: string;
         PostId: string;
         TradeId: string;
+        GroupId: string;
+        EventId: string;
     };
     requestBodies: never;
     headers: never;
@@ -4306,6 +4722,586 @@ export interface operations {
                     "application/json": components["schemas"]["BlockedUserPage"];
                 };
             };
+        };
+    };
+    listUserBadges: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Badges */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserBadgeList"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listGroups: {
+        parameters: {
+            query?: {
+                /** @description mine = groups you are in (newest joined first); suggested = groups you are not in, biggest first; all = every group, biggest first. */
+                scope?: "mine" | "suggested" | "all";
+                /** @description Filters by name (contains, case-insensitive). */
+                q?: string;
+                /** @description Opaque; the nextCursor of the previous page. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Groups */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+        };
+    };
+    createGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateGroupRequest"];
+            };
+        };
+        responses: {
+            /** @description Replay of an earlier create with the same id */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Group"];
+                };
+            };
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Group"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    getGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Group */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Group"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateGroupRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Group"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    joinGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The group, now with you in it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Group"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    leaveGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The group, without you */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Group"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    listGroupMembers: {
+        parameters: {
+            query?: {
+                /** @description Opaque; the nextCursor of the previous page. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Members, the owner first, then newest joined first. Users blocked either way are left out. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupMemberPage"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listGroupPosts: {
+        parameters: {
+            query?: {
+                /** @description Opaque; the nextCursor of the previous page. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Posts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostPage"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listGroupEvents: {
+        parameters: {
+            query?: {
+                /** @description upcoming = not yet ended, soonest first; past = ended, most recent first. */
+                when?: "upcoming" | "past";
+                /** @description Opaque; the nextCursor of the previous page. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Events */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["GroupId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateEventRequest"];
+            };
+        };
+        responses: {
+            /** @description Replay of an earlier create with the same id */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Event"];
+                };
+            };
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Event"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    listMyEvents: {
+        parameters: {
+            query?: {
+                /** @description Opaque; the nextCursor of the previous page. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Events */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventPage"];
+                };
+            };
+        };
+    };
+    getEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Event"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateEventRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Event"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    rsvpEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Event"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    cancelRsvp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Event"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listEventAttendees: {
+        parameters: {
+            query?: {
+                /** @description Opaque; the nextCursor of the previous page. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Who is going, most recent RSVP first. Users blocked either way are left out. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserListPage"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createShareLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The existing link */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareLink"];
+                };
+            };
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareLink"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    revokeShareLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    resolveShareLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The shared collection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedCollection"];
+                };
+            };
+            404: components["responses"]["NotFound"];
         };
     };
 }

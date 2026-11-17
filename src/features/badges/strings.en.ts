@@ -1,0 +1,57 @@
+// Badges / milestones. The server defines them; names and descriptions of the
+// ones this app version knows are translated here (others fall back to the
+// server's English text).
+
+export const badgesEn = {
+  section: 'Badges',
+  seeAll: 'All badges',
+  seeAllA11y_one: 'All badges, {{count}} earned',
+  seeAllA11y_other: 'All badges, {{count}} earned',
+  earnedCount: '{{earned}} of {{total}} earned',
+  noneEarned: 'No badges yet.',
+  noneEarnedMine: 'No badges yet — add items, post, trade and join groups to earn them.',
+  loading: 'Loading badges',
+  listTitle: 'Badges',
+  earnedSection: 'Earned',
+  lockedSection: 'Still to earn',
+  detailTitle: 'Badge',
+  earnedOn: 'Earned {{date}}',
+  notEarned: 'Not earned yet',
+  progress: '{{progress}} of {{target}}',
+  progressA11y: 'Progress: {{progress}} of {{target}}',
+  // Screen-reader label of a badge tile.
+  tileEarned: '{{name}}, earned',
+  tileLocked: '{{name}}, not earned yet, {{progress}} of {{target}}',
+  tileLockedNoProgress: '{{name}}, not earned yet',
+  notFound: 'This badge doesn’t exist (any more).',
+  categories: {
+    collecting: 'Collecting',
+    social: 'Social',
+    trading: 'Trading',
+    community: 'Community',
+  },
+  names: {
+    first_item: 'First find',
+    items_10: 'Shelf starter',
+    items_100: 'Hoarder',
+    first_post: 'Show and tell',
+    followers_10: 'Crowd pleaser',
+    first_trade: 'First trade',
+    trades_5: 'Seasoned trader',
+    five_stars: 'Five stars',
+    first_group: 'Joiner',
+    first_event: 'See you there',
+  },
+  descriptions: {
+    first_item: 'Add your first item to a collection.',
+    items_10: 'Have 10 items in your collections.',
+    items_100: 'Have 100 items in your collections.',
+    first_post: 'Share your first post.',
+    followers_10: 'Get 10 followers.',
+    first_trade: 'Complete your first trade.',
+    trades_5: 'Complete 5 trades.',
+    five_stars: 'Get a 5-star rating for a trade.',
+    first_group: 'Join a group.',
+    first_event: 'Say you’re going to an event.',
+  },
+} as const;

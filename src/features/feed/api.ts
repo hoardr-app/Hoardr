@@ -7,6 +7,7 @@ import { NOT_PERSISTED } from '@shared/api/queryClient';
 import { uploadPhoto, type UploadStage } from '@shared/api/upload';
 import { uuidv4 } from '@shared/utils/id';
 import { useAuthStore } from '@features/auth/store';
+import { groupKeys } from '@features/groups/api';
 
 export type Post = components['schemas']['Post'];
 export type Comment = components['schemas']['Comment'];
@@ -199,12 +200,12 @@ export function useDeletePost() {
 
 export const MAX_POST_LENGTH = 2000;
 
-type NewPost = { id: string; text: string; photoPath: string | null; itemId: string | null };
+type NewPost = { id: string; text: string; photoPath: string | null; itemId: string | null; groupId?: string | null };
 
 /**
  * Publishes a post: uploads the photo first (if any), then creates the post
  * with the draft's client id. Online-only. The new post goes to the top of
- * your feeds and your profile.
+ * your feeds — or, posted in a group, of that group — and your profile.
  */
 export function useCreatePost() {
   const queryClient = useQueryClient();
@@ -215,7 +216,7 @@ export function useCreatePost() {
   const mutation = useMutation({
     // A lost connection is an error to retry, not a silent pause.
     networkMode: 'always',
-    mutationFn: async ({ id, text, photoPath, itemId }: NewPost) => {
+    mutationFn: async ({ id, text, photoPath, itemId, groupId = null }: NewPost) => {
       setProgress(0);
       let photoKey: string | null = null;
       if (photoPath) {
@@ -231,13 +232,19 @@ export function useCreatePost() {
         });
       }
       setStage('finishing');
-      const { data, error } = await apiClient.POST('/posts', { body: { id, text: text.trim(), photoKey, itemId } });
+      const { data, error } = await apiClient.POST('/posts', {
+        body: { id, text: text.trim(), photoKey, itemId, ...(groupId ? { groupId } : {}) },
+      });
       if (error) throw error;
       return data;
     },
     onSuccess: created => {
-      prependToPages(queryClient, feedKeys.feed('following'), created);
-      prependToPages(queryClient, feedKeys.feed('everyone'), created);
+      if (created.group) {
+        prependToPages(queryClient, groupKeys.posts(created.group.id), created);
+      } else {
+        prependToPages(queryClient, feedKeys.feed('following'), created);
+        prependToPages(queryClient, feedKeys.feed('everyone'), created);
+      }
       if (myId) {
         prependToPages(queryClient, feedKeys.userPosts(myId), created);
         void queryClient.invalidateQueries({ queryKey: ['users', myId, 'profile'] });

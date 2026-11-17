@@ -8,7 +8,8 @@ export const notificationsEn = {
   markAllRead: 'Mark all read',
   loading: 'Loading notifications',
   emptyTitle: 'Nothing yet',
-  emptyMessage: 'Follows, reactions and comments on your posts, trade offers and their answers, and new matches for your wishlist show up here.',
+  emptyMessage:
+    'Follows, reactions and comments on your posts, trade offers and their answers, new matches for your wishlist, badges and group events show up here.',
   unread: 'Unread',
   // {{name}} is the person who did it.
   postReaction: '{{name}} reacted {{emoji}} to your post',
@@ -25,6 +26,9 @@ export const notificationsEn = {
   tradeCancelled: '{{name}} cancelled your trade',
   tradeRated: '{{name}} rated your trade {{score}} out of 5',
   matchFound: '{{name}} has something on your wishlist up for trade',
+  badgeEarned: 'You earned a badge: {{badge}}',
+  eventCreated: '{{name}} planned an event in one of your groups',
+  eventReminder: 'Coming up within a day — you’re going',
   // A kind this version of the app doesn't know yet: still shown, still opens.
   other: 'New activity from {{name}}',
   quote: '“{{text}}”',

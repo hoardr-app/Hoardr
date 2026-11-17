@@ -47,5 +47,5 @@ export const persistOptions = {
   // Bump when the shape of cached data changes (e.g. after an API contract
   // change), so an old saved copy isn't read as the new shape. Unsynced
   // changes are unaffected — they live in the outbox, not here.
-  buster: 'v4-trading',
+  buster: 'v5-growth',
 };
